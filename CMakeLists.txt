@@ -25,6 +25,22 @@ option(CYBERRT_USE_REAL_BVAR
 # ---------------------------------------------------------------------------
 # Dependencies
 # ---------------------------------------------------------------------------
+# protoc is a HOST tool: it runs on the build machine and emits target-
+# agnostic C++ sources that are later compiled by the target compiler.
+# Always look it up on the host, never inside the cross sysroot (same rule
+# as the CycloneDDS idlc lookup), even when a cross toolchain sets
+# CMAKE_FIND_ROOT_PATH_MODE_PROGRAM to ONLY.
+# NO_CMAKE_PATH: in cross builds CMAKE_PREFIX_PATH usually points at the
+# target sysroot, whose protoc (if present) cannot run on the host.  Restrict
+# the search to the host PATH; override with -DProtobuf_PROTOC_EXECUTABLE=...
+find_program(Protobuf_PROTOC_EXECUTABLE NAMES protoc
+             NO_CMAKE_FIND_ROOT_PATH NO_CMAKE_PATH)
+if(NOT Protobuf_PROTOC_EXECUTABLE)
+  message(FATAL_ERROR
+          "protoc not found on the build host. Install protobuf-compiler "
+          "(Ubuntu: sudo apt-get install -y protobuf-compiler).")
+endif()
+
 find_package(Protobuf REQUIRED)
 find_package(gflags REQUIRED)
 find_package(nlohmann_json REQUIRED)
@@ -247,6 +263,12 @@ install(EXPORT cyberrtTargets
         DESTINATION "${CYBERRT_INSTALL_CMAKEDIR}")
 
 install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CyberRTMessage.cmake"
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cyberrtMsgCheck.cmake"
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cyberrtMessageConfig.cmake.in"
+        DESTINATION "${CYBERRT_INSTALL_CMAKEDIR}")
+
+install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/cyberrtConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/cyberrtConfigVersion.cmake"
         DESTINATION "${CYBERRT_INSTALL_CMAKEDIR}")
@@ -286,6 +308,18 @@ configure_file(
 
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cyberrt.pc"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+
+# ---------------------------------------------------------------------------
+# cyberidl tool: message type generation + workspace consistency check
+# ---------------------------------------------------------------------------
+add_executable(cyberidl
+  "${CMAKE_CURRENT_SOURCE_DIR}/cyber/tools/cyberidl/cyberidl.cc")
+target_link_libraries(cyberidl PRIVATE protobuf::libprotobuf)
+set_target_properties(cyberidl PROPERTIES
+  VERSION ${PROJECT_VERSION}
+  SOVERSION ${PROJECT_VERSION_MAJOR})
+install(TARGETS cyberidl
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
 # ---------------------------------------------------------------------------
 # Examples

@@ -16,4 +16,10 @@ find_dependency(Protobuf)
 
 include("${CMAKE_CURRENT_LIST_DIR}/cyberrtTargets.cmake")
 
+# Message library generator (cyberrt_add_message_library) and the thin
+# cyberidl CLI are part of the installed package.
+set_and_check(CYBERRT_CYBERIDL_EXECUTABLE
+              "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_BINDIR@/cyberidl")
+include("${CMAKE_CURRENT_LIST_DIR}/CyberRTMessage.cmake")
+
 check_required_components(cyberrt)

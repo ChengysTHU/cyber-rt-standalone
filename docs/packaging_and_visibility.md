@@ -157,4 +157,66 @@ fastrtps/cyclonedds 等第三方符号冲突；强制接口收敛。
 - 根 CMakeLists.txt；`cmake/CyberRTDdsBackend.cmake`；
   `cmake/CyberRTLoggerBackend.cmake`；
 - `cyber/logger/log_sink.h`（公开 API 面）；`cyber/component/component_base.h`（gflags 残留）；
-- 本文档：`docs/packaging_and_visibility.md`（未提交，待随实施提交）。
+- 本文档：`docs/packaging_and_visibility.md`（实施过程中持续更新）。
+
+## 9. 消息类型生成工具（cyberidl）——已实现
+
+目标：让依赖包可以用标准流程生成并共享自己的 topic 消息类型（对应 ROS 2 的
+rosidl / `_msgs` interface package 角色）。**采用 protobuf 封装，而非新造 IDL
+语言**——CyberRT 消息层原生是 protobuf，类型识别依赖生成代码的静态 descriptor
+pool，新 IDL 会破坏生态兼容。
+
+实现：
+
+1. `cmake/CyberRTMessage.cmake` 提供 `cyberrt_add_message_library(
+   TARGET <name> PROTOS <a.proto b.proto> ... [PROTO_DIR <dir>]
+   [VERSION <ver>] [NO_INSTALL])`（随 cyberrt 安装包分发，
+   `find_package(cyberrt)` 后可直接使用）：
+   - 内部跑 `protobuf::protoc --cpp_out --descriptor_set_out`，生成物编译成
+     共享库（同 cyber_proto 拆库理由：避免跨包各编译一份导致的
+     typeid/dynamic_cast/descriptor 身份分裂）；
+   - PUBLIC 依赖 `cyberrt::proto`（protobuf 传递），使用方再链 `cyberrt::cyberrt`；
+   - 生成头以 `<target>/<name>.pb.h` 前缀暴露，include 目录在构建期/安装期
+     用 BUILD_INTERFACE/INSTALL_INTERFACE 保持一致；
+   - install/export 成独立 Config（`find_dependency(cyberrt)`），A 包定义、
+     B 包 `find_package(A_msgs)` 复用同一类型。
+2. `cyberidl` 是真正的小工具（C++，随包装到 `bin/`）：
+   - `cyberidl check <set.desc.pb>...`：**工作区消息一致性检查**。每个消息库
+     把 descriptor set 汇总到 `${CMAKE_BINARY_DIR}/generated/message_descs/`，
+     `cyberrt_msg_check`（ALL 目标）在全部消息库构建后运行检查：
+     - 同名类型（message/enum/service 全限定名）但布局不一致 → **报错并拒绝
+       编译**（列出冲突文件）；
+     - 同名且字节级完全一致 → 警告（ODR 隐患，建议合并为一个类型库）；
+     - 范围：单个 CMake 构建树（工作区）；各自独立 configure 的包互相不可见。
+   - `cyberidl gen [-I dir]... [-o out] file.proto...`：protoc 透传，便于
+     一次性手动生成。
+3. 边界：CyberRT 机制要求收发两端都链接同一类型库；无类型库的动态解包
+   （PyMessageWrap/动态消息）是另一条路，暂不纳入。
+4. 待办：`.desc`（ProtoDesc 序列化）供后续 cyber_recorder/cyber_monitor
+   工具链使用；跨独立构建树的 workspace 级检查。
+
+## 10. 交叉编译链路（x86_64 host → aarch64 target）
+
+规则：**构建期在 host 上运行的工具必须从 host 查找，绝不从目标 sysroot 查找**。
+
+- **protoc**：根 CMakeLists 与 `cyberrt_add_message_library` 均强制
+  `find_program(Protobuf_PROTOC_EXECUTABLE NAMES protoc
+  NO_CMAKE_FIND_ROOT_PATH NO_CMAKE_PATH)`（只搜 host PATH；交叉构建时
+  CMAKE_PREFIX_PATH 通常指向目标 sysroot，其 protoc 若存在也无法在 host 运行）。
+  需要自定义时传 `-DProtobuf_PROTOC_EXECUTABLE=/host/path/protoc`。
+- **CycloneDDS idlc**：`NO_CMAKE_FIND_ROOT_PATH` host 查找（已有）。
+- **cyberidl**：
+  - 树内 target 构建的 cyberidl 用于目标设备；构建期 `cyberrt_msg_check`
+    在交叉构建时优先 `CYBERRT_HOST_CYBERIDL`（显式覆盖），否则只搜 host
+    PATH；找不到则**警告并跳过一致性检查**（不阻断交叉构建）。
+  - 目标是 sysroot 里安装的 cyberidl（`CYBERRT_CYBERIDL_EXECUTABLE`）不能
+    用于 host 构建期检查。
+- **vendored Fast-RTPS**：`third_party/fastrtps/<arch>/` 按架构取库，aarch64
+    prebuilt 缺失时配置期 FATAL 并给出下载指引；`INSTALL_RPATH` 按
+    `CMAKE_SYSTEM_PROCESSOR` 生成，安装布局一致。
+- **汇编上下文切换**：按架构选择 `swap_x86_64.S` / `swap_aarch64.S`。
+
+验证方式：`/tmp/toolchains/aarch64-mock.cmake`（CMAKE_SYSTEM_PROCESSOR=aarch64 +
+严格 PROGRAM 查找模式 + host 编译器）做配置/构建期逻辑验证；真实交叉需要
+aarch64 工具链 + 目标 sysroot 的依赖包（protobuf/glog/spdlog/CycloneDDS 等）
+及对应架构的 fastrtps prebuilt。
