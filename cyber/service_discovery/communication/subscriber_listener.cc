@@ -17,8 +17,6 @@
 #include "cyber/service_discovery/communication/subscriber_listener.h"
 
 #include "cyber/common/log.h"
-#include "cyber/transport/rtps/underlay_message.h"
-#include "cyber/transport/rtps/underlay_message_type.h"
 
 namespace apollo {
 namespace cyber {
@@ -32,23 +30,12 @@ SubscriberListener::~SubscriberListener() {
   callback_ = nullptr;
 }
 
-void SubscriberListener::onNewDataMessage(eprosima::fastrtps::Subscriber* sub) {
+void SubscriberListener::OnMessage(
+    const std::string& payload, const transport::dds::DdsMessageInfo& info) {
   RETURN_IF_NULL(callback_);
-
-  std::lock_guard<std::mutex> lock(mutex_);
-  eprosima::fastrtps::SampleInfo_t m_info;
-  cyber::transport::UnderlayMessage m;
-  RETURN_IF(!sub->takeNextData(reinterpret_cast<void*>(&m), &m_info));
-  RETURN_IF(m_info.sampleKind != eprosima::fastrtps::ALIVE);
-
-  callback_(m.data());
-}
-
-void SubscriberListener::onSubscriptionMatched(
-    eprosima::fastrtps::Subscriber* sub,
-    eprosima::fastrtps::MatchingInfo& info) {
-  (void)sub;
   (void)info;
+  std::lock_guard<std::mutex> lock(mutex_);
+  callback_(payload);
 }
 
 }  // namespace service_discovery

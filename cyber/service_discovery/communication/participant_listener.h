@@ -20,25 +20,22 @@
 #include <functional>
 #include <mutex>
 
-#include "fastrtps/Domain.h"
-#include "fastrtps/participant/Participant.h"
-#include "fastrtps/participant/ParticipantListener.h"
+#include "cyber/transport/dds/dds_types.h"
 
 namespace apollo {
 namespace cyber {
 namespace service_discovery {
 
-class ParticipantListener : public eprosima::fastrtps::ParticipantListener {
+class ParticipantListener : public transport::dds::DdsParticipantListener {
  public:
   using ChangeFunc = std::function<void(
-      const eprosima::fastrtps::ParticipantDiscoveryInfo& info)>;
+      const transport::dds::DdsParticipantInfo& info)>;
 
   explicit ParticipantListener(const ChangeFunc& callback);
-  virtual ~ParticipantListener();
+  ~ParticipantListener() override;
 
-  virtual void onParticipantDiscovery(
-      eprosima::fastrtps::Participant* p,
-      eprosima::fastrtps::ParticipantDiscoveryInfo info);
+  void OnParticipantDiscovery(
+      const transport::dds::DdsParticipantInfo& info) override;
 
  private:
   ChangeFunc callback_;

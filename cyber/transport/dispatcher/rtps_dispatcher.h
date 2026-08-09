@@ -27,21 +27,39 @@
 #include "cyber/common/macros.h"
 #include "cyber/message/message_traits.h"
 #include "cyber/time/time.h"
+#include "cyber/transport/dds/dds_types.h"
 #include "cyber/transport/dispatcher/dispatcher.h"
-#include "cyber/transport/rtps/attributes_filler.h"
 #include "cyber/transport/rtps/participant.h"
-#include "cyber/transport/rtps/sub_listener.h"
 #include "cyber/statistics/statistics.h"
 
 namespace apollo {
 namespace cyber {
 namespace transport {
 
+using DdsSubListenerPtr = std::shared_ptr<dds::DdsSubListener>;
+
+class RtpsSubListenerAdapter : public dds::DdsSubListener {
+ public:
+  using NewMsgCallback = std::function<void(
+      uint64_t channel_id, const std::shared_ptr<std::string>& msg_str,
+      const MessageInfo& msg_info)>;
+
+  RtpsSubListenerAdapter(uint64_t channel_id, NewMsgCallback callback);
+  ~RtpsSubListenerAdapter() override = default;
+
+  void OnMessage(const std::string& payload,
+                 const dds::DdsMessageInfo& info) override;
+
+ private:
+  uint64_t channel_id_;
+  NewMsgCallback callback_;
+};
+
 struct Subscriber {
   Subscriber() : sub(nullptr), sub_listener(nullptr) {}
 
-  eprosima::fastrtps::Subscriber* sub;
-  SubListenerPtr sub_listener;
+  dds::DdsSubscriber* sub;
+  DdsSubListenerPtr sub_listener;
 };
 
 class RtpsDispatcher;

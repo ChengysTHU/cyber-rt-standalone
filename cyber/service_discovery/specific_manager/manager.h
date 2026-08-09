@@ -19,19 +19,14 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
-
-#include "fastrtps/Domain.h"
-#include "fastrtps/attributes/PublisherAttributes.h"
-#include "fastrtps/attributes/SubscriberAttributes.h"
-#include "fastrtps/participant/Participant.h"
-#include "fastrtps/publisher/Publisher.h"
-#include "fastrtps/subscriber/Subscriber.h"
 
 #include "cyber/base/signal.h"
 #include "cyber/proto/topology_change.pb.h"
 #include "cyber/service_discovery/communication/subscriber_listener.h"
+#include "cyber/transport/dds/dds_types.h"
 
 namespace apollo {
 namespace cyber {
@@ -54,9 +49,7 @@ class Manager {
   using ChangeFunc = std::function<void(const ChangeMsg&)>;
   using ChangeConnection = base::Connection<const ChangeMsg&>;
 
-  using RtpsParticipant = eprosima::fastrtps::Participant;
-  using RtpsPublisherAttr = eprosima::fastrtps::PublisherAttributes;
-  using RtpsSubscriberAttr = eprosima::fastrtps::SubscriberAttributes;
+  using RtpsParticipant = transport::dds::DdsParticipant;
 
   /**
    * @brief Construct a new Manager object
@@ -158,9 +151,9 @@ class Manager {
   std::string host_name_;
   int process_id_;
   std::string channel_name_;
-  eprosima::fastrtps::Publisher* publisher_;
+  std::unique_ptr<transport::dds::DdsPublisher> publisher_;
   std::mutex lock_;
-  eprosima::fastrtps::Subscriber* subscriber_;
+  std::unique_ptr<transport::dds::DdsSubscriber> subscriber_;
   SubscriberListener* listener_;
 
   ChangeSignal signal_;

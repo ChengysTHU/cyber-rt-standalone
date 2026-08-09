@@ -14,39 +14,35 @@
  * limitations under the License.
  *****************************************************************************/
 
-#ifndef CYBER_TRANSPORT_RTPS_UNDERLAY_MESSAGE_TYPE_H_
-#define CYBER_TRANSPORT_RTPS_UNDERLAY_MESSAGE_TYPE_H_
+#ifndef CYBER_TRANSPORT_DDS_BACKEND_FASTRTPS_ATTRIBUTES_FILLER_H_
+#define CYBER_TRANSPORT_DDS_BACKEND_FASTRTPS_ATTRIBUTES_FILLER_H_
 
-#include "cyber/transport/rtps/underlay_message.h"
-#include "fastrtps/TopicDataType.h"
+#include <string>
+
+#include "cyber/transport/dds/dds_types.h"
+#include "fastrtps/attributes/PublisherAttributes.h"
+#include "fastrtps/attributes/SubscriberAttributes.h"
 
 namespace apollo {
 namespace cyber {
 namespace transport {
 
-/*!
- * @brief This class represents the TopicDataType of the type UnderlayMessage
- * defined by the user in the IDL file.
- * @ingroup UNDERLAYMESSAGE
- */
-class UnderlayMessageType : public eprosima::fastrtps::TopicDataType {
+class AttributesFiller {
  public:
-  using type = UnderlayMessage;
+  AttributesFiller();
+  virtual ~AttributesFiller();
 
-  UnderlayMessageType();
-  virtual ~UnderlayMessageType();
-  bool serialize(void* data, SerializedPayload_t* payload);
-  bool deserialize(SerializedPayload_t* payload, void* data);
-  std::function<uint32_t()> getSerializedSizeProvider(void* data);
-  bool getKey(void* data, InstanceHandle_t* ihandle);
-  void* createData();
-  void deleteData(void* data);
-  MD5 m_md5;
-  unsigned char* m_keyBuffer;
+  static bool FillInPubAttr(const std::string& channel_name,
+                            const dds::DdsTopicQos& qos,
+                            eprosima::fastrtps::PublisherAttributes* pub_attr);
+
+  static bool FillInSubAttr(const std::string& channel_name,
+                            const dds::DdsTopicQos& qos,
+                            eprosima::fastrtps::SubscriberAttributes* sub_attr);
 };
 
 }  // namespace transport
 }  // namespace cyber
 }  // namespace apollo
 
-#endif  // CYBER_TRANSPORT_RTPS_UNDERLAY_MESSAGE_TYPE_H_
+#endif  // CYBER_TRANSPORT_DDS_BACKEND_FASTRTPS_ATTRIBUTES_FILLER_H_

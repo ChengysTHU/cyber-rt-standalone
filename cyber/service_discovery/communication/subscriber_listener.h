@@ -21,25 +21,21 @@
 #include <mutex>
 #include <string>
 
-#include "fastrtps/Domain.h"
-#include "fastrtps/subscriber/SampleInfo.h"
-#include "fastrtps/subscriber/Subscriber.h"
-#include "fastrtps/subscriber/SubscriberListener.h"
+#include "cyber/transport/dds/dds_types.h"
 
 namespace apollo {
 namespace cyber {
 namespace service_discovery {
 
-class SubscriberListener : public eprosima::fastrtps::SubscriberListener {
+class SubscriberListener : public transport::dds::DdsSubListener {
  public:
   using NewMsgCallback = std::function<void(const std::string&)>;
 
   explicit SubscriberListener(const NewMsgCallback& callback);
-  virtual ~SubscriberListener();
+  ~SubscriberListener() override;
 
-  void onNewDataMessage(eprosima::fastrtps::Subscriber* sub);
-  void onSubscriptionMatched(eprosima::fastrtps::Subscriber* sub,
-                             eprosima::fastrtps::MatchingInfo& info);  // NOLINT
+  void OnMessage(const std::string& payload,
+                 const transport::dds::DdsMessageInfo& info) override;
 
  private:
   NewMsgCallback callback_;

@@ -14,18 +14,19 @@
  * limitations under the License.
  *****************************************************************************/
 
-#include "cyber/transport/rtps/sub_listener.h"
+#include "cyber/transport/dds/backend/fastrtps/sub_listener.h"
+
+#include <cstring>
 
 #include "cyber/common/log.h"
-#include "cyber/common/util.h"
-#include "cyber/time/time.h"
 
 namespace apollo {
 namespace cyber {
 namespace transport {
+namespace dds {
+namespace fastrtps {
 
-SubListener::SubListener(const NewMsgCallback& callback)
-    : callback_(callback) {}
+SubListener::SubListener(DdsSubListener* callback) : callback_(callback) {}
 
 SubListener::~SubListener() {}
 
@@ -34,54 +35,44 @@ void SubListener::onNewDataMessage(eprosima::fastrtps::Subscriber* sub) {
   RETURN_IF_NULL(callback_);
   std::lock_guard<std::mutex> lock(mutex_);
 
-  // fetch channel name
-  auto channel_id = common::Hash(sub->getAttributes().topic.getTopicName());
   eprosima::fastrtps::SampleInfo_t m_info;
   UnderlayMessage m;
-
   RETURN_IF(!sub->takeNextData(reinterpret_cast<void*>(&m), &m_info));
+#if CYBERRT_FASTRTPS_MAJOR >= 2
+  RETURN_IF(m_info.sampleKind != eprosima::fastrtps::rtps::ALIVE);
+#else
   RETURN_IF(m_info.sampleKind != eprosima::fastrtps::ALIVE);
+#endif
 
-  // fetch MessageInfo
+  DdsMessageInfo info;
   char* ptr =
       reinterpret_cast<char*>(&m_info.related_sample_identity.writer_guid());
-  Identity sender_id(false);
-  sender_id.set_data(ptr);
-  msg_info_.set_sender_id(sender_id);
-
-  Identity spare_id(false);
-  spare_id.set_data(ptr + ID_SIZE);
-  msg_info_.set_spare_id(spare_id);
-
-  uint64_t seq_num =
+  if (ptr != nullptr) {
+    memcpy(info.sender_id.data(), ptr, kDdsIdentitySize);
+    memcpy(info.spare_id.data(), ptr + kDdsIdentitySize, kDdsIdentitySize);
+  }
+  info.seq_num =
       ((int64_t)m_info.related_sample_identity.sequence_number().high) << 32 |
       m_info.related_sample_identity.sequence_number().low;
-  msg_info_.set_seq_num(seq_num);
+  info.timestamp = m.timestamp();
+  info.seq = m.seq();
 
-  // fetch message string
-  std::shared_ptr<std::string> msg_str =
-      std::make_shared<std::string>(m.data());
-
-  uint64_t recv_time = Time::Now().ToNanosecond();
-  uint64_t base_time = recv_time & 0xfffffff0000000;
-  int32_t send_time_low = m.timestamp();
-  uint64_t send_time = base_time | send_time_low;
-  int32_t msg_seq_num = m.seq();
-
-  msg_info_.set_msg_seq_num(msg_seq_num);
-  msg_info_.set_send_time(send_time);
-
-  // callback
-  callback_(channel_id, msg_str, msg_info_);
+  callback_->OnMessage(m.data(), info);
 }
 
 void SubListener::onSubscriptionMatched(
     eprosima::fastrtps::Subscriber* sub,
+#if CYBERRT_FASTRTPS_MAJOR >= 2
+    eprosima::fastrtps::rtps::MatchingInfo& info) {
+#else
     eprosima::fastrtps::MatchingInfo& info) {
+#endif
   (void)sub;
   (void)info;
 }
 
+}  // namespace fastrtps
+}  // namespace dds
 }  // namespace transport
 }  // namespace cyber
 }  // namespace apollo

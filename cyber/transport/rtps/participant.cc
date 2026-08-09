@@ -25,12 +25,12 @@ namespace cyber {
 namespace transport {
 
 Participant::Participant(const std::string& name, int send_port,
-                         eprosima::fastrtps::ParticipantListener* listener)
+                         dds::DdsParticipantListener* listener)
     : shutdown_(false),
       name_(name),
-      send_port_(send_port),
-      listener_(listener),
-      fastrtps_participant_(nullptr) {}
+      send_port_(send_port) {
+  InitImpl(name, send_port, listener);
+}
 
 Participant::~Participant() {}
 
@@ -40,36 +40,34 @@ void Participant::Shutdown() {
   }
 
   std::lock_guard<std::mutex> lk(mutex_);
-  if (fastrtps_participant_ != nullptr) {
-    eprosima::fastrtps::Domain::removeParticipant(fastrtps_participant_);
-    fastrtps_participant_ = nullptr;
-    listener_ = nullptr;
+  publishers_.clear();
+  subscribers_.clear();
+  if (impl_ != nullptr) {
+    impl_->Shutdown();
+    impl_.reset();
   }
 }
 
-eprosima::fastrtps::Participant* Participant::fastrtps_participant() {
+dds::DdsParticipant* Participant::dds_participant() {
   if (shutdown_.load()) {
     return nullptr;
   }
 
   std::lock_guard<std::mutex> lk(mutex_);
-  if (fastrtps_participant_ != nullptr) {
-    return fastrtps_participant_;
-  }
-
-  CreateFastRtpsParticipant(name_, send_port_, listener_);
-  return fastrtps_participant_;
+  return impl_.get();
 }
 
-void Participant::CreateFastRtpsParticipant(
+void Participant::InitImpl(
     const std::string& name, int send_port,
-    eprosima::fastrtps::ParticipantListener* listener) {
-  uint32_t domain_id = 80;
+    dds::DdsParticipantListener* listener) {
+  dds::DdsParticipantOptions opt;
+  opt.name = name;
+  opt.send_port = send_port;
 
   const char* val = ::getenv("CYBER_DOMAIN_ID");
   if (val != nullptr) {
     try {
-      domain_id = std::stoi(val);
+      opt.domain_id = static_cast<uint32_t>(std::stoi(val));
     } catch (const std::exception& e) {
       AERROR << "convert domain_id error " << e.what();
       return;
@@ -82,61 +80,68 @@ void Participant::CreateFastRtpsParticipant(
       global_conf.transport_conf().has_participant_attr()) {
     part_attr_conf->CopyFrom(global_conf.transport_conf().participant_attr());
   }
-
-  eprosima::fastrtps::ParticipantAttributes attr;
-  attr.rtps.defaultSendPort = send_port;
-  attr.rtps.port.domainIDGain =
+  opt.domain_id_gain =
       static_cast<uint16_t>(part_attr_conf->domain_id_gain());
-  attr.rtps.port.portBase = static_cast<uint16_t>(part_attr_conf->port_base());
-  attr.rtps.use_IP6_to_send = false;
-  attr.rtps.builtin.use_SIMPLE_RTPSParticipantDiscoveryProtocol = true;
-  attr.rtps.builtin.use_SIMPLE_EndpointDiscoveryProtocol = true;
-  attr.rtps.builtin.m_simpleEDP.use_PublicationReaderANDSubscriptionWriter =
-      true;
-  attr.rtps.builtin.m_simpleEDP.use_PublicationWriterANDSubscriptionReader =
-      true;
-  attr.rtps.builtin.domainId = domain_id;
+  opt.port_base = static_cast<uint16_t>(part_attr_conf->port_base());
+  opt.lease_duration = part_attr_conf->lease_duration();
+  opt.announcement_period = part_attr_conf->announcement_period();
 
-  /**
-   * The user should set the lease_duration and the announcement_period with
-   * values that differ in at least 30%. Values too close to each other may
-   * cause the failure of the writer liveliness assertion in networks with high
-   * latency or with lots of communication errors.
-   */
-  attr.rtps.builtin.leaseDuration.seconds = part_attr_conf->lease_duration();
-  attr.rtps.builtin.leaseDuration_announcementperiod.seconds =
-      part_attr_conf->announcement_period();
-
-  attr.rtps.setName(name.c_str());
-
-  std::string ip_env("127.0.0.1");
   const char* ip_val = ::getenv("CYBER_IP");
   if (ip_val != nullptr) {
-    ip_env = ip_val;
-    if (ip_env.empty()) {
+    opt.ip = ip_val;
+    if (opt.ip.empty()) {
       AERROR << "invalid CYBER_IP (an empty string)";
       return;
     }
   }
-  ADEBUG << "cyber ip: " << ip_env;
+  ADEBUG << "cyber ip: " << opt.ip;
 
-  eprosima::fastrtps::rtps::Locator_t locator;
-  locator.port = 0;
-  RETURN_IF(!locator.set_IP4_address(ip_env));
+  impl_ = dds::CreateDdsParticipant();
+  if (impl_ == nullptr || !impl_->Init(opt, listener)) {
+    AERROR << "create dds participant failed.";
+    impl_.reset();
+  }
+}
 
-  locator.kind = LOCATOR_KIND_UDPv4;
+dds::DdsPublisher* Participant::CreatePublisher(
+    const std::string& channel_name, const proto::QosProfile& qos) {
+  if (shutdown_.load()) {
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> lk(mutex_);
+  if (impl_ == nullptr) {
+    return nullptr;
+  }
+  dds::DdsTopicQos topic_qos;
+  dds::FillTopicQos(qos, &topic_qos);
+  auto pub = impl_->CreatePublisher(channel_name, topic_qos);
+  if (pub == nullptr) {
+    return nullptr;
+  }
+  auto* raw = pub.get();
+  publishers_.push_back(std::move(pub));
+  return raw;
+}
 
-  attr.rtps.defaultUnicastLocatorList.push_back(locator);
-  attr.rtps.defaultOutLocatorList.push_back(locator);
-  attr.rtps.builtin.metatrafficUnicastLocatorList.push_back(locator);
-
-  locator.set_IP4_address(239, 255, 0, 1);
-  attr.rtps.builtin.metatrafficMulticastLocatorList.push_back(locator);
-
-  fastrtps_participant_ =
-      eprosima::fastrtps::Domain::createParticipant(attr, listener);
-  RETURN_IF_NULL(fastrtps_participant_);
-  eprosima::fastrtps::Domain::registerType(fastrtps_participant_, &type_);
+dds::DdsSubscriber* Participant::CreateSubscriber(
+    const std::string& channel_name, const proto::QosProfile& qos,
+    dds::DdsSubListener* listener) {
+  if (shutdown_.load()) {
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> lk(mutex_);
+  if (impl_ == nullptr) {
+    return nullptr;
+  }
+  dds::DdsTopicQos topic_qos;
+  dds::FillTopicQos(qos, &topic_qos);
+  auto sub = impl_->CreateSubscriber(channel_name, topic_qos, listener);
+  if (sub == nullptr) {
+    return nullptr;
+  }
+  auto* raw = sub.get();
+  subscribers_.push_back(std::move(sub));
+  return raw;
 }
 
 }  // namespace transport

@@ -33,38 +33,40 @@ find_library(UUID_LIBRARY NAMES uuid REQUIRED)
 find_path(UUID_INCLUDE_DIR NAMES uuid/uuid.h REQUIRED)
 
 # ---------------------------------------------------------------------------
-# Vendored Fast-RTPS 1.5.0 (Apollo official prebuilt binaries)
-# Layout: third_party/fastrtps/<arch>/{include,lib}
-#   x86_64  <- fast-rtps-1.5.0-1.prebuilt.x86_64.tar.gz
-#   aarch64 <- fast-rtps-1.5.0-1.prebuilt.aarch64.tar.gz
+# DDS backend selection
+#
+# Each backend owns its library import and source selection in
+# third_party/<backend>/CMakeLists.txt and exposes an interface target
+# aliased as cyberrt_dds::backend.  The root only maps the option to the
+# third_party subdirectory, imports it, and validates the exposed target.
 # ---------------------------------------------------------------------------
-set(FASTRTPS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fastrtps")
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-  set(FASTRTPS_ARCH_DIR "${FASTRTPS_ROOT}/x86_64")
-  set(FASTRTPS_ARCH_SUBDIR "x86_64")
-elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-  set(FASTRTPS_ARCH_DIR "${FASTRTPS_ROOT}/aarch64")
-  set(FASTRTPS_ARCH_SUBDIR "aarch64")
+set(CYBERRT_DDS_BACKEND "fastrtps1" CACHE STRING
+    "DDS backend: fastrtps1 | fastdds2 | cyclonedds")
+set_property(CACHE CYBERRT_DDS_BACKEND PROPERTY STRINGS
+             fastrtps1 fastdds2 cyclonedds)
+
+if(NOT CYBERRT_DDS_BACKEND MATCHES "^(fastrtps1|fastdds2|cyclonedds)$")
+  message(FATAL_ERROR
+          "Unknown CYBERRT_DDS_BACKEND '${CYBERRT_DDS_BACKEND}'. "
+          "Valid values: fastrtps1, fastdds2, cyclonedds")
+endif()
+
+# third_party directory of the selected backend; "fastrtps1" is the only
+# name that does not match its directory (third_party/fastrtps).
+if(CYBERRT_DDS_BACKEND STREQUAL "fastrtps1")
+  set(CYBERRT_DDS_TP_DIR "third_party/fastrtps")
 else()
-  message(FATAL_ERROR
-          "Unsupported architecture: ${CMAKE_SYSTEM_PROCESSOR} "
-          "(only x86_64 and aarch64 are supported)")
+  set(CYBERRT_DDS_TP_DIR "third_party/${CYBERRT_DDS_BACKEND}")
 endif()
 
-if(NOT EXISTS "${FASTRTPS_ARCH_DIR}/lib/libfastrtps.so")
+# Import the selected backend's configuration (libraries, sources, RPATH...).
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/${CYBERRT_DDS_TP_DIR}")
+if(NOT TARGET cyberrt_dds::backend)
   message(FATAL_ERROR
-          "Fast-RTPS 1.5.0 prebuilt not found for ${CMAKE_SYSTEM_PROCESSOR}. "
-          "Download fast-rtps-1.5.0-1.prebuilt.<arch>.tar.gz from "
-          "https://apollo-system.cdn.bcebos.com/archive/6.0/ and extract "
-          "{include,lib} into third_party/fastrtps/<arch>/")
+          "DDS backend '${CYBERRT_DDS_BACKEND}' did not provide target "
+          "cyberrt_dds::backend (see "
+          "${CYBERRT_DDS_TP_DIR}/CMakeLists.txt)")
 endif()
-
-# Fast-RTPS 1.5 public headers include asio.hpp (header-only).
-find_path(ASIO_INCLUDE_DIR NAMES asio.hpp REQUIRED)
-
-# Make the vendored Fast-RTPS shared libraries discoverable at runtime.
-set(CMAKE_BUILD_RPATH "${FASTRTPS_ARCH_DIR}/lib")
-set(CMAKE_INSTALL_RPATH "$ORIGIN/../third_party/fastrtps/${FASTRTPS_ARCH_SUBDIR}/lib")
 
 if(CYBERRT_USE_REAL_BVAR)
   find_path(BVAR_INCLUDE_DIR NAMES bvar/bvar.h REQUIRED)
@@ -104,6 +106,21 @@ add_custom_command(
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE CYBER_CORE_SOURCES CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/cyber/*.cc")
+# Backend sources are selected by the backend's own CMakeLists; exclude the
+# backend directories from the recursive glob to avoid double compilation.
+list(FILTER CYBER_CORE_SOURCES EXCLUDE REGEX
+     ".*/cyber/transport/dds/backend/.*")
+# The backend CMakeLists hands in its source files and may also provide extra
+# sources (e.g. the build-time generated CycloneDDS idlc type support).
+# Extra sources are produced by build-time custom commands in the backend's
+# own CMakeLists, so mark them GENERATED.
+if(CYBERRT_DDS_BACKEND_EXTRA_SOURCES)
+  set_source_files_properties(${CYBERRT_DDS_BACKEND_EXTRA_SOURCES}
+    PROPERTIES GENERATED TRUE)
+endif()
+list(APPEND CYBER_CORE_SOURCES
+     ${CYBERRT_DDS_BACKEND_SOURCES}
+     ${CYBERRT_DDS_BACKEND_EXTRA_SOURCES})
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
   list(APPEND CYBER_CORE_SOURCES
@@ -124,9 +141,7 @@ add_library(cyber SHARED
 target_include_directories(cyber PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${GENERATED_DIR}"
-  "${UUID_INCLUDE_DIR}"
-  "${FASTRTPS_ARCH_DIR}/include"
-  "${ASIO_INCLUDE_DIR}")
+  "${UUID_INCLUDE_DIR}")
 
 if(CYBERRT_USE_REAL_BVAR)
   target_include_directories(cyber PRIVATE "${BVAR_INCLUDE_DIR}")
@@ -143,8 +158,7 @@ target_link_libraries(cyber PUBLIC
   ${GFLAGS_TARGET}
   nlohmann_json::nlohmann_json
   tinyxml2::tinyxml2
-  "${FASTRTPS_ARCH_DIR}/lib/libfastrtps.so"
-  "${FASTRTPS_ARCH_DIR}/lib/libfastcdr.so"
+  cyberrt_dds::backend
   ${UUID_LIBRARY}
   pthread
   atomic
@@ -152,7 +166,9 @@ target_link_libraries(cyber PUBLIC
 
 set_target_properties(cyber PROPERTIES
   VERSION ${PROJECT_VERSION}
-  SOVERSION ${PROJECT_VERSION_MAJOR})
+  SOVERSION ${PROJECT_VERSION_MAJOR}
+  BUILD_RPATH "${CYBERRT_DDS_BUILD_RPATH}"
+  INSTALL_RPATH "${CYBERRT_DDS_INSTALL_RPATH}")
 
 # ---------------------------------------------------------------------------
 # Examples

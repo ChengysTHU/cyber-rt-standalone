@@ -19,10 +19,10 @@
 
 #include <atomic>
 #include <functional>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 
 #include "cyber/base/signal.h"
 #include "cyber/common/macros.h"
@@ -66,9 +66,8 @@ class TopologyManager {
   using ChangeSignal = base::Signal<const ChangeMsg&>;
   using ChangeFunc = std::function<void(const ChangeMsg&)>;
   using ChangeConnection = base::Connection<const ChangeMsg&>;
-  using PartNameContainer =
-      std::map<eprosima::fastrtps::rtps::GUID_t, std::string>;
-  using PartInfo = eprosima::fastrtps::ParticipantDiscoveryInfo;
+  using PartNameContainer = std::unordered_map<std::string, std::string>;
+  using PartInfo = transport::dds::DdsParticipantInfo;
 
   virtual ~TopologyManager();
 

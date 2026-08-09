@@ -93,15 +93,15 @@ bool TopologyManager::Init() {
 }
 
 bool TopologyManager::InitNodeManager() {
-  return node_manager_->StartDiscovery(participant_->fastrtps_participant());
+  return node_manager_->StartDiscovery(participant_->dds_participant());
 }
 
 bool TopologyManager::InitChannelManager() {
-  return channel_manager_->StartDiscovery(participant_->fastrtps_participant());
+  return channel_manager_->StartDiscovery(participant_->dds_participant());
 }
 
 bool TopologyManager::InitServiceManager() {
-  return service_manager_->StartDiscovery(participant_->fastrtps_participant());
+  return service_manager_->StartDiscovery(participant_->dds_participant());
 }
 
 bool TopologyManager::CreateParticipant() {
@@ -136,20 +136,20 @@ void TopologyManager::OnParticipantChange(const PartInfo& info) {
 }
 
 bool TopologyManager::Convert(const PartInfo& info, ChangeMsg* msg) {
-  auto guid = info.rtps.m_guid;
-  auto status = info.rtps.m_status;
+  const std::string& guid = info.guid;
+  auto status = info.status;
   std::string participant_name("");
   OperateType opt_type = OperateType::OPT_JOIN;
 
   switch (status) {
-    case eprosima::fastrtps::rtps::DISCOVERY_STATUS::DISCOVERED_RTPSPARTICIPANT:
-      participant_name = info.rtps.m_RTPSParticipantName;
+    case transport::dds::DdsDiscoveryStatus::kDiscovered:
+      participant_name = info.name;
       participant_names_[guid] = participant_name;
       opt_type = OperateType::OPT_JOIN;
       break;
 
-    case eprosima::fastrtps::rtps::DISCOVERY_STATUS::REMOVED_RTPSPARTICIPANT:
-    case eprosima::fastrtps::rtps::DISCOVERY_STATUS::DROPPED_RTPSPARTICIPANT:
+    case transport::dds::DdsDiscoveryStatus::kRemoved:
+    case transport::dds::DdsDiscoveryStatus::kDropped:
       if (participant_names_.find(guid) != participant_names_.end()) {
         participant_name = participant_names_[guid];
         participant_names_.erase(guid);

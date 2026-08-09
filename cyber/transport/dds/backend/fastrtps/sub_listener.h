@@ -14,18 +14,16 @@
  * limitations under the License.
  *****************************************************************************/
 
-#ifndef CYBER_TRANSPORT_RTPS_SUB_LISTENER_H_
-#define CYBER_TRANSPORT_RTPS_SUB_LISTENER_H_
+#ifndef CYBER_TRANSPORT_DDS_BACKEND_FASTRTPS_SUB_LISTENER_H_
+#define CYBER_TRANSPORT_DDS_BACKEND_FASTRTPS_SUB_LISTENER_H_
 
-#include <functional>
-#include <iostream>
 #include <memory>
 #include <mutex>
 #include <string>
 
-#include "cyber/transport/message/message_info.h"
-#include "cyber/transport/rtps/underlay_message.h"
-#include "cyber/transport/rtps/underlay_message_type.h"
+#include "cyber/transport/dds/backend/fastrtps/underlay_message.h"
+#include "cyber/transport/dds/backend/fastrtps/underlay_message_type.h"
+#include "cyber/transport/dds/dds_types.h"
 #include "fastrtps/Domain.h"
 #include "fastrtps/subscriber/SampleInfo.h"
 #include "fastrtps/subscriber/Subscriber.h"
@@ -34,31 +32,32 @@
 namespace apollo {
 namespace cyber {
 namespace transport {
-
-class SubListener;
-using SubListenerPtr = std::shared_ptr<SubListener>;
+namespace dds {
+namespace fastrtps {
 
 class SubListener : public eprosima::fastrtps::SubscriberListener {
  public:
-  using NewMsgCallback = std::function<void(
-      uint64_t channel_id, const std::shared_ptr<std::string>& msg_str,
-      const MessageInfo& msg_info)>;
-
-  explicit SubListener(const NewMsgCallback& callback);
+  explicit SubListener(DdsSubListener* callback);
   virtual ~SubListener();
 
-  void onNewDataMessage(eprosima::fastrtps::Subscriber* sub);
-  void onSubscriptionMatched(eprosima::fastrtps::Subscriber* sub,
-                             eprosima::fastrtps::MatchingInfo& info);  // NOLINT
+  void onNewDataMessage(eprosima::fastrtps::Subscriber* sub) override;
+  void onSubscriptionMatched(
+      eprosima::fastrtps::Subscriber* sub,
+#if CYBERRT_FASTRTPS_MAJOR >= 2
+      eprosima::fastrtps::rtps::MatchingInfo& info) override;  // NOLINT
+#else
+      eprosima::fastrtps::MatchingInfo& info) override;  // NOLINT
+#endif
 
  private:
-  NewMsgCallback callback_;
-  MessageInfo msg_info_;
+  DdsSubListener* callback_;
   std::mutex mutex_;
 };
 
+}  // namespace fastrtps
+}  // namespace dds
 }  // namespace transport
 }  // namespace cyber
 }  // namespace apollo
 
-#endif  // CYBER_TRANSPORT_RTPS_SUB_LISTENER_H_
+#endif  // CYBER_TRANSPORT_DDS_BACKEND_FASTRTPS_SUB_LISTENER_H_

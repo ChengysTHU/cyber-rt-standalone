@@ -15,6 +15,7 @@
  *****************************************************************************/
 
 #include "cyber/statistics/statistics.h"
+#include "cyber/time/time.h"
 #include "cyber/transport/common/endpoint.h"
 #include "cyber/transport/dispatcher/rtps_dispatcher.h"
 
@@ -25,6 +26,31 @@ namespace transport {
 RtpsDispatcher::RtpsDispatcher() : participant_(nullptr) {}
 
 RtpsDispatcher::~RtpsDispatcher() { Shutdown(); }
+
+RtpsSubListenerAdapter::RtpsSubListenerAdapter(uint64_t channel_id,
+                                               NewMsgCallback callback)
+    : channel_id_(channel_id), callback_(std::move(callback)) {}
+
+void RtpsSubListenerAdapter::OnMessage(const std::string& payload,
+                                       const dds::DdsMessageInfo& info) {
+  MessageInfo msg_info;
+  Identity sender_id(false);
+  sender_id.set_data(info.sender_id.data());
+  msg_info.set_sender_id(sender_id);
+
+  Identity spare_id(false);
+  spare_id.set_data(info.spare_id.data());
+  msg_info.set_spare_id(spare_id);
+
+  msg_info.set_seq_num(info.seq_num);
+  msg_info.set_msg_seq_num(info.seq);
+
+  uint64_t recv_time = Time::Now().ToNanosecond();
+  uint64_t base_time = recv_time & 0xfffffff0000000;
+  msg_info.set_send_time(base_time | static_cast<uint64_t>(info.timestamp));
+
+  callback_(channel_id_, std::make_shared<std::string>(payload), msg_info);
+}
 
 void RtpsDispatcher::Shutdown() {
   if (is_shutdown_.exchange(true)) {
@@ -54,10 +80,7 @@ void RtpsDispatcher::AddSubscriber(const RoleAttributes& self_attr) {
   }
 
   Subscriber new_sub;
-  eprosima::fastrtps::SubscriberAttributes sub_attr;
   auto& qos = self_attr.qos_profile();
-  RETURN_IF(!AttributesFiller::FillInSubAttr(self_attr.channel_name(), qos,
-                                             &sub_attr));
 
   auto listener_adapter = [this, self_attr](uint64_t channel_id,
                                 const std::shared_ptr<std::string>& msg_str,
@@ -69,11 +92,11 @@ void RtpsDispatcher::AddSubscriber(const RoleAttributes& self_attr) {
     this->OnMessage(channel_id, msg_str, msg_info);
   };
 
-  new_sub.sub_listener = std::make_shared<SubListener>(listener_adapter);
+  new_sub.sub_listener = std::make_shared<RtpsSubListenerAdapter>(
+      channel_id, listener_adapter);
 
-  new_sub.sub = eprosima::fastrtps::Domain::createSubscriber(
-      participant_->fastrtps_participant(), sub_attr,
-      new_sub.sub_listener.get());
+  new_sub.sub = participant_->CreateSubscriber(
+      self_attr.channel_name(), qos, new_sub.sub_listener.get());
   RETURN_IF_NULL(new_sub.sub);
   subs_[channel_id] = new_sub;
 }

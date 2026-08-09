@@ -21,15 +21,11 @@
 #include "cyber/message/message_traits.h"
 #include "cyber/time/time.h"
 #include "cyber/transport/qos/qos_profile_conf.h"
-#include "cyber/transport/rtps/attributes_filler.h"
-#include "cyber/transport/rtps/underlay_message.h"
-#include "cyber/transport/rtps/underlay_message_type.h"
 
 namespace apollo {
 namespace cyber {
 namespace service_discovery {
 
-using transport::AttributesFiller;
 using transport::QosProfileConf;
 
 Manager::Manager()
@@ -69,16 +65,10 @@ void Manager::StopDiscovery() {
 
   {
     std::lock_guard<std::mutex> lg(lock_);
-    if (publisher_ != nullptr) {
-      eprosima::fastrtps::Domain::removePublisher(publisher_);
-      publisher_ = nullptr;
-    }
+    publisher_.reset();
   }
 
-  if (subscriber_ != nullptr) {
-    eprosima::fastrtps::Domain::removeSubscriber(subscriber_);
-    subscriber_ = nullptr;
-  }
+  subscriber_.reset();
 
   if (listener_ != nullptr) {
     delete listener_;
@@ -138,27 +128,20 @@ void Manager::RemoveChangeListener(const ChangeConnection& conn) {
 }
 
 bool Manager::CreatePublisher(RtpsParticipant* participant) {
-  RtpsPublisherAttr pub_attr;
-  RETURN_VAL_IF(
-      !AttributesFiller::FillInPubAttr(
-          channel_name_, QosProfileConf::QOS_PROFILE_TOPO_CHANGE, &pub_attr),
-      false);
-  publisher_ =
-      eprosima::fastrtps::Domain::createPublisher(participant, pub_attr);
+  transport::dds::DdsTopicQos qos;
+  transport::dds::FillTopicQos(QosProfileConf::QOS_PROFILE_TOPO_CHANGE, &qos);
+  publisher_ = participant->CreatePublisher(channel_name_, qos);
   return publisher_ != nullptr;
 }
 
 bool Manager::CreateSubscriber(RtpsParticipant* participant) {
-  RtpsSubscriberAttr sub_attr;
-  RETURN_VAL_IF(
-      !AttributesFiller::FillInSubAttr(
-          channel_name_, QosProfileConf::QOS_PROFILE_TOPO_CHANGE, &sub_attr),
-      false);
   listener_ = new SubscriberListener(
       std::bind(&Manager::OnRemoteChange, this, std::placeholders::_1));
 
-  subscriber_ = eprosima::fastrtps::Domain::createSubscriber(
-      participant, sub_attr, listener_);
+  transport::dds::DdsTopicQos qos;
+  transport::dds::FillTopicQos(QosProfileConf::QOS_PROFILE_TOPO_CHANGE, &qos);
+  subscriber_ =
+      participant->CreateSubscriber(channel_name_, qos, listener_);
   return subscriber_ != nullptr;
 }
 
@@ -206,12 +189,12 @@ bool Manager::Publish(const ChangeMsg& msg) {
     return false;
   }
 
-  apollo::cyber::transport::UnderlayMessage m;
-  RETURN_VAL_IF(!message::SerializeToString(msg, &m.data()), false);
+  std::string payload;
+  RETURN_VAL_IF(!message::SerializeToString(msg, &payload), false);
   {
     std::lock_guard<std::mutex> lg(lock_);
     if (publisher_ != nullptr) {
-      return publisher_->write(reinterpret_cast<void*>(&m));
+      return publisher_->Write(payload, transport::dds::DdsMessageInfo{});
     }
   }
   return true;

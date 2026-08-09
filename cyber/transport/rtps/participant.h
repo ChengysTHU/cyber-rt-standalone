@@ -21,13 +21,10 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
-#include "cyber/transport/rtps/underlay_message_type.h"
-#include "fastrtps/Domain.h"
-#include "fastrtps/attributes/ParticipantAttributes.h"
-#include "fastrtps/participant/Participant.h"
-#include "fastrtps/participant/ParticipantListener.h"
-#include "fastrtps/rtps/common/Locator.h"
+#include "cyber/proto/role_attributes.pb.h"
+#include "cyber/transport/dds/dds_types.h"
 
 namespace apollo {
 namespace cyber {
@@ -39,25 +36,32 @@ using ParticipantPtr = std::shared_ptr<Participant>;
 class Participant {
  public:
   Participant(const std::string& name, int send_port,
-              eprosima::fastrtps::ParticipantListener* listener = nullptr);
+              dds::DdsParticipantListener* listener = nullptr);
   virtual ~Participant();
 
   void Shutdown();
 
-  eprosima::fastrtps::Participant* fastrtps_participant();
   bool is_shutdown() const { return shutdown_.load(); }
+  dds::DdsParticipant* dds_participant();
+
+  // Creates an endpoint on this participant. The participant keeps ownership
+  // of the endpoint; the returned raw pointer stays valid until Shutdown().
+  dds::DdsPublisher* CreatePublisher(const std::string& channel_name,
+                                     const proto::QosProfile& qos);
+  dds::DdsSubscriber* CreateSubscriber(const std::string& channel_name,
+                                       const proto::QosProfile& qos,
+                                       dds::DdsSubListener* listener);
 
  private:
-  void CreateFastRtpsParticipant(
-      const std::string& name, int send_port,
-      eprosima::fastrtps::ParticipantListener* listener);
+  void InitImpl(const std::string& name, int send_port,
+                dds::DdsParticipantListener* listener);
 
   std::atomic<bool> shutdown_;
   std::string name_;
   int send_port_;
-  eprosima::fastrtps::ParticipantListener* listener_;
-  UnderlayMessageType type_;
-  eprosima::fastrtps::Participant* fastrtps_participant_;
+  std::unique_ptr<dds::DdsParticipant> impl_;
+  std::vector<std::unique_ptr<dds::DdsPublisher>> publishers_;
+  std::vector<std::unique_ptr<dds::DdsSubscriber>> subscribers_;
   std::mutex mutex_;
 };
 

@@ -1,0 +1,10 @@
+module apollo_cyber {
+  struct UnderlayMessage {
+    octet sender_id[8];
+    octet spare_id[8];
+    long long seq_num;
+    long timestamp;
+    long seq;
+    sequence<octet, 1000000> data;
+  };
+};
