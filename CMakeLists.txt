@@ -313,7 +313,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cyberrt.pc"
 # cyberidl tool: message type generation + workspace consistency check
 # ---------------------------------------------------------------------------
 add_executable(cyberidl
-  "${CMAKE_CURRENT_SOURCE_DIR}/cyber/tools/cyberidl/cyberidl.cc")
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/cyberidl/cyberidl.cc")
 target_link_libraries(cyberidl PRIVATE protobuf::libprotobuf)
 set_target_properties(cyberidl PROPERTIES
   VERSION ${PROJECT_VERSION}
