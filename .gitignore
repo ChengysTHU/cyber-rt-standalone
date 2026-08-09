@@ -1,0 +1,6 @@
+build*/
+third_party/fastrtps/fast-rtps-1.5.0-1.prebuilt.*.tar.gz
+
+# glog runtime artifacts
+*.INFO
+*.log.INFO.*
