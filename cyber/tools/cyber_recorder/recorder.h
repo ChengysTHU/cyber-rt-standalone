@@ -63,11 +63,12 @@ class Recorder : public std::enable_shared_from_this<Recorder> {
  public:
   Recorder(const std::string& output, bool all_channels,
            const std::vector<std::string>& white_channels,
-           const std::vector<std::string>& black_channels);
+           const std::vector<std::string>& black_channels,
+           bool allow_raw = false);
   Recorder(const std::string& output, bool all_channels,
            const std::vector<std::string>& white_channels,
            const std::vector<std::string>& black_channels,
-           const proto::Header& header);
+           const proto::Header& header, bool allow_raw = false);
   ~Recorder();
   bool Start();
   bool Stop();
@@ -88,6 +89,7 @@ class Recorder : public std::enable_shared_from_this<Recorder> {
   std::shared_ptr<std::thread> write_thread_ = nullptr;
   bool writer_stop_ = false;
   std::atomic<uint64_t> message_dropped_{0};
+  std::atomic<uint64_t> raw_channel_count_{0};
   static constexpr size_t kMaxQueueSize = 20000;
   Connection<const ChangeMsg&> change_conn_;
   std::string output_;
@@ -101,6 +103,7 @@ class Recorder : public std::enable_shared_from_this<Recorder> {
       channel_reader_map_;
   std::atomic<uint64_t> message_count_{0};
   std::atomic<uint64_t> message_time_{0};
+  bool allow_raw_ = false;
 
   bool InitReadersImpl();
 

@@ -27,23 +27,26 @@ namespace record {
 
 Recorder::Recorder(const std::string& output, bool all_channels,
                    const std::vector<std::string>& white_channels,
-                   const std::vector<std::string>& black_channels)
+                   const std::vector<std::string>& black_channels,
+                   bool allow_raw)
     : output_(output),
       all_channels_(all_channels),
       white_channels_(white_channels),
-      black_channels_(black_channels) {
+      black_channels_(black_channels),
+      allow_raw_(allow_raw) {
   header_ = HeaderBuilder::GetHeader();
 }
 
 Recorder::Recorder(const std::string& output, bool all_channels,
                    const std::vector<std::string>& white_channels,
                    const std::vector<std::string>& black_channels,
-                   const proto::Header& header)
+                   const proto::Header& header, bool allow_raw)
     : output_(output),
       all_channels_(all_channels),
       white_channels_(white_channels),
       black_channels_(black_channels),
-      header_(header) {}
+      header_(header),
+      allow_raw_(allow_raw) {}
 
 Recorder::~Recorder() { Stop(); }
 
@@ -158,14 +161,23 @@ void Recorder::FindNewChannel(const RoleAttributes& role_attr) {
     AWARN << "Change message not has a message type or has an empty one.";
     return;
   }
-  if (!role_attr.has_proto_desc() || role_attr.proto_desc().empty()) {
-    AWARN << "Change message not has a proto desc or has an empty one.";
-    return;
-  }
-
+  // Skip channels that already have a reader; this also keeps the raw
+  // channel counter to unique channels (each writer join would otherwise
+  // count again).
   if (channel_reader_map_.find(role_attr.channel_name()) !=
       channel_reader_map_.end()) {
     return;
+  }
+  if (!role_attr.has_proto_desc() || role_attr.proto_desc().empty()) {
+    if (!allow_raw_) {
+      AWARN << "Change message not has a proto desc or has an empty one. "
+               "Use --allow-raw to record channels without a descriptor "
+               "(RawMessage).";
+      return;
+    }
+    AINFO << "Recording raw channel without proto desc: "
+          << role_attr.channel_name();
+    ++raw_channel_count_;
   }
 
   auto channel_match_func = [&role_attr](
@@ -329,6 +341,9 @@ void Recorder::ShowProgress() {
               << message_count_ << " messages";
     if (message_dropped_ > 0) {
       std::cout << " (" << message_dropped_ << " dropped)";
+    }
+    if (raw_channel_count_ > 0) {
+      std::cout << " (" << raw_channel_count_ << " raw)";
     }
     std::cout.flush();
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));

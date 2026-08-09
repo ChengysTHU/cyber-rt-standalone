@@ -57,7 +57,7 @@ using apollo::cyber::record::Recoverer;
 using apollo::cyber::record::Spliter;
 
 const char INFO_OPTIONS[] = "h";
-const char RECORD_OPTIONS[] = "o:ac:k:i:m:hCH";
+const char RECORD_OPTIONS[] = "o:ac:k:i:m:hCHR";
 const char PLAY_OPTIONS[] = "f:ac:k:lr:b:e:s:d:p:h";
 const char SPLIT_OPTIONS[] = "f:o:c:k:b:e:h";
 const char RECOVER_OPTIONS[] = "f:o:h";
@@ -160,6 +160,11 @@ void DisplayUsage(const std::string& binary, const std::string& command,
         std::cout << "\t-m, --segment-size <MB>\t\t\t" << command
                   << " segmented every n megabyte(s)" << std::endl;
         break;
+      case 'R':
+        std::cout << "\t-R, --allow-raw\t\t\t\t" << command
+                  << " channels without proto desc (RawMessage)"
+                  << std::endl;
+        break;
       case 'h':
         std::cout << "\t-h, --help\t\t\t\tshow help message" << std::endl;
         break;
@@ -210,7 +215,8 @@ int main(int argc, char** argv) {
       {"segment-size", required_argument, nullptr, 'm'},
       {"help", no_argument, nullptr, 'h'},
       {"cpu-profile", no_argument, nullptr, 'C'},
-      {"heap-profule", no_argument, nullptr, 'H'}};
+      {"heap-profule", no_argument, nullptr, 'H'},
+      {"allow-raw", no_argument, nullptr, 'R'}};
 
   std::vector<std::string> opt_file_vec;
   std::vector<std::string> opt_output_vec;
@@ -218,6 +224,7 @@ int main(int argc, char** argv) {
   std::vector<std::string> opt_black_channels;
   static bool enable_cpu_profile = false;
   static bool enable_heap_profile = false;
+  static bool enable_allow_raw = false;
   bool opt_all = false;
   bool opt_loop = false;
   float opt_rate = 1.0f;
@@ -240,6 +247,9 @@ int main(int argc, char** argv) {
         break;
       case 'H':
         enable_heap_profile = true;
+        break;
+      case 'R':
+        enable_allow_raw = true;
         break;
       case 'f':
         opt_file_vec.emplace_back(std::string(optarg));
@@ -457,7 +467,8 @@ int main(int argc, char** argv) {
     ::apollo::cyber::Init(argv[0]);
     auto recorder = std::make_shared<Recorder>(opt_output_vec[0], opt_all,
                                                opt_white_channels,
-                                               opt_black_channels, opt_header);
+                                               opt_black_channels, opt_header,
+                                               enable_allow_raw);
     std::signal(SIGTERM, [](int sig){
       apollo::cyber::OnShutdown(sig);
       if (enable_cpu_profile) {
