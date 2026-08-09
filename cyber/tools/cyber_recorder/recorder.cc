@@ -158,13 +158,9 @@ void Recorder::FindNewChannel(const RoleAttributes& role_attr) {
     AWARN << "Change message not has a message type or has an empty one.";
     return;
   }
-  // RawMessage (and other raw-payload) channels carry no proto descriptor;
-  // they can still be recorded and replayed as raw bytes, so an empty
-  // proto_desc is only a warning, not a rejection.
   if (!role_attr.has_proto_desc() || role_attr.proto_desc().empty()) {
-    AWARN << "Channel '" << role_attr.channel_name()
-          << "' has no proto desc (RawMessage-like); recording without a "
-             "descriptor.";
+    AWARN << "Change message not has a proto desc or has an empty one.";
+    return;
   }
 
   if (channel_reader_map_.find(role_attr.channel_name()) !=

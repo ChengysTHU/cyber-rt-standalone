@@ -317,6 +317,10 @@ if(CYBERRT_BUILD_TOOLS)
   add_subdirectory(cyber/tools)
 endif()
 
+# Message library generator for in-tree consumers (examples/msgs).  The same
+# module is installed with the package for external find_package users.
+include(cmake/CyberRTMessage.cmake)
+
 # ---------------------------------------------------------------------------
 # Examples
 # ---------------------------------------------------------------------------

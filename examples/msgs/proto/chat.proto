@@ -1,0 +1,11 @@
+syntax = "proto2";
+
+package demo.chat;
+
+// A chat-style message: shows monitor debug-string rendering and recorder
+// round-trip with a real protobuf type (proto_desc is populated on the wire).
+message ChatMessage {
+  optional string sender = 1;
+  optional string text = 2;
+  optional uint64 timestamp_ms = 3;
+}

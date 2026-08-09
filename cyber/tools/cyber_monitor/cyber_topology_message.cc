@@ -194,7 +194,10 @@ void CyberTopologyMessage::ChangeState(const Screen* s, int key) {
 
     case ' ': {
       auto iter = FindChild(*line_no());
-      if (!GeneralChannelMessage::IsErrorCode(iter->second)) {
+      // FindChild may return end() when the selection is out of range or the
+      // channel list is empty; dereferencing it would crash.
+      if (iter != all_channels_map_.cend() &&
+          !GeneralChannelMessage::IsErrorCode(iter->second)) {
         GeneralChannelMessage* child = iter->second;
         if (child->is_enabled()) {
           child->CloseChannel();

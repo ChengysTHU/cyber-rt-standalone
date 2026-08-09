@@ -1,0 +1,12 @@
+syntax = "proto2";
+
+package demo.track;
+
+// A tracking/sensor-style message with numeric fields.
+message ObjectTrack {
+  optional uint32 id = 1;
+  optional float x = 2;
+  optional float y = 3;
+  optional float vx = 4;
+  optional float vy = 5;
+}

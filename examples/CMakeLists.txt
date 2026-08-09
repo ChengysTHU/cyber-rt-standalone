@@ -21,3 +21,12 @@ target_link_libraries(logger_sink_demo PRIVATE cyber)
 
 add_executable(logger_custom_sink_demo logger_custom_sink_demo.cc)
 target_link_libraries(logger_custom_sink_demo PRIVATE cyber)
+
+# Example message library (cyberidl) + talker/listener using real protos.
+add_subdirectory(msgs)
+
+add_executable(msg_talker_proc msg_talker_proc.cc)
+target_link_libraries(msg_talker_proc PRIVATE cyber example_msgs)
+
+add_executable(msg_listener_proc msg_listener_proc.cc)
+target_link_libraries(msg_listener_proc PRIVATE cyber example_msgs)
