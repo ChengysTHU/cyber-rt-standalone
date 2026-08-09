@@ -111,9 +111,21 @@ else()
           "(only x86_64 and aarch64 are supported)")
 endif()
 
-add_library(cyber SHARED
-            ${CYBER_CORE_SOURCES}
-            ${GENERATED_PROTO_SOURCES})
+add_library(cyber_proto SHARED ${GENERATED_PROTO_SOURCES})
+
+target_include_directories(cyber_proto PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${GENERATED_DIR}")
+
+target_link_libraries(cyber_proto PUBLIC
+  protobuf::libprotobuf
+  protobuf::libprotoc)
+
+set_target_properties(cyber_proto PROPERTIES
+  VERSION ${PROJECT_VERSION}
+  SOVERSION ${PROJECT_VERSION_MAJOR})
+
+add_library(cyber SHARED ${CYBER_CORE_SOURCES})
 
 target_include_directories(cyber PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -129,8 +141,7 @@ target_compile_options(cyber PRIVATE
   -Wno-deprecated-declarations)
 
 target_link_libraries(cyber PUBLIC
-  protobuf::libprotobuf
-  protobuf::libprotoc
+  cyber_proto
   ${GFLAGS_TARGET}
   nlohmann_json::nlohmann_json
   tinyxml2::tinyxml2

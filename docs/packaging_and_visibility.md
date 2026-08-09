@@ -1,0 +1,141 @@
+# CyberRT 打包与符号可见性方案
+
+> 状态：**分析完成，待实施**。本文档是后续实施的唯一依据；上下文压缩后据此继续。
+> 当前 HEAD：`ddff5f4`（logger stage 3）。工作区干净。
+
+## 1. 目标
+
+1. 写好 CMake install 规则：消费者可用 `find_package(cyberrt)` 和 `pkg-config` 正确查找依赖；
+2. 处理好 CyberRT 自身依赖：私有依赖不泄漏到通过二进制集成（链接 libcyber.so）的其他库；
+3. proto 拆独立共享库，core 库默认隐藏内部符号。
+
+## 2. 现状审计（已核实）
+
+- 无任何 `install()`/导出规则，消费者只能手动链接 `.so`；
+- `libcyber` 当前 PUBLIC 链接：`protobuf::libprotobuf`、`protobuf::libprotoc`、
+  `${GFLAGS_TARGET}`、`nlohmann_json::nlohmann_json`、`tinyxml2::tinyxml2`、
+  `cyberrt_logger::backend`、`cyberrt_dds::backend`、`${UUID_LIBRARY}`、
+  `pthread`、`atomic`、`rt`；PUBLIC include：仓库根、`GENERATED_DIR`、`${UUID_INCLUDE_DIR}`；
+- 公开头（非 `backend/`）对第三方的实际引用：
+  - **protobuf**：38 个公开头引用 `.pb.h`/`google/protobuf/*`（含 libprotoc 的
+    `compiler/parser.h`）→ 必须 PUBLIC；
+  - **gflags**：仅 `cyber/component/component_base.h:25` 一行残留
+    `#include "gflags/gflags.h"`，无任何符号使用 → 删掉后 gflags 可转 PRIVATE；
+  - **bvar 桩**：`cyber/statistics/statistics.h` 引用仓库内
+    `third_party/var/bvar/bvar.h` → 安装时须随包分发；
+- 私有使用证据（只在 .cc）：nlohmann_json→`common/file.cc`；tinyxml2→plugin `*.cc`；
+  uuid→`transport/common/identity.cc`（`identity.h` 无引用）；glog/spdlog→
+  `logger/backend/*.cc`；fastrtps/ddsc→`dds/backend/*`；
+- `examples/` 不直接引用任何第三方头；
+- `cyber/proto/` 只有 19 个 `.proto`（生成代码自包含，零反向依赖）；
+- 当前导出符号 8614（`nm -D --defined-only build_s1/libcyber.so`）；
+- `class_loader` 用 dlopen 加载用户插件库（插件继承的 CyberRT 基类必须导出）。
+
+## 3. 方案 A：依赖治理 + install/export + pkg-config
+
+### 3.1 PUBLIC/PRIVATE 收敛
+
+最终划分：
+
+| 依赖 | 可见性 | 依据 |
+|---|---|---|
+| protobuf（libprotobuf + libprotoc） | PUBLIC | 38 个公开头引用 |
+| gflags | PRIVATE | 删除 component_base.h 残留 include 后无公开引用 |
+| nlohmann_json / tinyxml2 / uuid | PRIVATE | 仅 .cc 使用 |
+| cyberrt_logger::backend（glog/spdlog） | PRIVATE | 仅后端 .cc |
+| cyberrt_dds::backend（fastrtps/fastcdr/ddsc+idlc 生成物） | PRIVATE | 仅后端实现，dds_types.h 是后端无关接口 |
+| pthread / atomic / rt | PRIVATE | 链接细节 |
+
+改动点：
+- `target_link_libraries(cyber ...)` 除 protobuf 外全部转 PRIVATE；
+- `target_include_directories(cyber PUBLIC ...)` 去掉 `${UUID_INCLUDE_DIR}`；
+- 删除 `cyber/component/component_base.h` 的 `#include "gflags/gflags.h"`。
+
+注意：树内 examples 依赖 protobuf 仍经 PUBLIC 传递，改完需实测编译。
+
+### 3.2 CMake 包（find_package(cyberrt)）
+
+- `install(TARGETS cyber EXPORT cyberrtTargets ...)`；
+- 头安装：`cyber/**/*.h`（排除 `backend/`）→ `include/cyber/`；生成的
+  `cyber/proto/*.pb.h` → `include/cyber/proto/`；bvar 桩 →
+  `include/third_party/var/`；
+- `install(EXPORT cyberrtTargets NAMESPACE cyberrt:: DESTINATION lib/cmake/cyberrt)`；
+- `configure_package_config_file` 生成 `cyberrtConfig.cmake`：
+  - `find_dependency(Protobuf)`（gflags 若保留公开则加）；
+  - 注入构建期选择 `@CYBERRT_DDS_BACKEND@` / `@CYBERRT_LOGGER_BACKEND@`；
+  - 私有依赖不进导出接口 → 二进制消费者不会被拖入 glog/dds/uuid/tinyxml2；
+- `write_basic_package_version_file`；
+- vendored fastrtps：install 其 `.so` 到 `${prefix}/third_party/fastrtps/<arch>/lib`
+  （`INSTALL_RPATH=$ORIGIN/../third_party/fastrtps/<arch>/lib` 已设计好，只差规则）。
+
+### 3.3 pkg-config
+
+`cyberrt.pc`（`configure_file` 模板，装到 `${prefix}/lib/pkgconfig`）：
+
+```pc
+Name: cyberrt
+Requires: libprotobuf
+Cflags: -I${includedir}
+Libs: -L${libdir} -lcyber
+Requires.private: @PRIVATE_PC_DEPS@       # 按构建期后端注入
+Libs.private: @PRIVATE_PC_LIBS@
+```
+
+私有列表按后端：glog→`libglog`；spdlog→`spdlog`；fastrtps→vendored 路径；
+cyclonedds→`libddsc`；另含 uuid、tinyxml2、nlohmann_json（后者 .pc 版本较旧，
+需探测或直接 `-I`）。
+
+## 4. 方案 B：proto 拆共享库（cyber_proto）
+
+理由：core 开 `-fvisibility=hidden` 后，proto 类型不再需要"生成代码可见性例外"；
+且保证全进程只有一份 proto 类型。
+
+硬性前提：
+1. **cyber_proto 必须 SHARED**：单份类型，避免 libcyber 与消费者各自编译一份导致
+   `typeid`/`dynamic_cast`/消息互传的类型身份分裂（static 会引入此问题）；
+2. **零反向依赖**：已证实 `cyber/proto/` 只有 `.proto`，生成代码自包含；
+3. **导出包一起装**：`cyberrt::proto` 与 `cyberrt::cyberrt` 同时 install/export；
+   libcyber 对 cyber_proto 为 PUBLIC 链接（公开头引用 `.pb.h`）；
+   `find_dependency(Protobuf)` 在 proto 的 config 里。
+
+CMake 改动：新 `cyber_proto` SHARED 目标收 `GENERATED_PROTO_SOURCES`；
+`GENERATED_DIR` include PUBLIC；设 SOVERSION；`libcyber` 链接它。
+include 路径不变（`include/cyber/proto/`）。
+
+## 5. 方案 C：core 默认隐藏符号
+
+- 全局 `-fvisibility=hidden -fvisibility-inlines-hidden`；
+- 新增 `cyber/common/export.h`：`CYBER_API`（`__attribute__((visibility("default")))`，
+  留 Windows 分支占位）；
+- 标注面（~40-60 处）：cyber.h 伞头拉入的 node/task/timer/message/component/init/
+  logger（log_sink 等）+ statistics + `message_traits` 等公开头里的非模板函数；
+- 必须覆盖 RTTI 基类：Component、Reader/Writer、LogSink 等（class_loader 插件依赖）；
+- 生成 proto 类由 cyber_proto（默认可见）承担，core 内无需例外；
+- 后端内部实现（glog/spdlog/dds/uuid/tinyxml2）继续隐藏。
+
+收益：导出符号 8614 → 几百；加载更快；避免与 fastrtps/cyclonedds 等第三方符号冲突；
+强制接口收敛。风险：漏标 API 在消费者编译期暴露；typeinfo 漏标是运行期风险，
+基类优先覆盖并做针对性测试。
+
+## 6. 实施顺序
+
+1. **拆 cyber_proto**（独立步骤，先做；三 DDS 后端构建验证）；
+2. **PUBLIC/PRIVATE 收敛 + install/export/pkg-config**（方案 A）；
+3. **core `-fvisibility=hidden` + CYBER_API 标注**（方案 C；公开头清单复用第 2 步定义）。
+
+## 7. 验证清单
+
+- 三 logger 后端（builtin/glog/spdlog）× 三 DDS 后端构建 + demo（单进程 + 跨进程
+  talker_proc/listener_proc）；
+- `nm -D`：core 符号收敛；cyber_proto 导出 proto 类；
+- 消费者示例工程两个：`find_package(cyberrt)` 与 `pkg-config`（编译链接通过、
+  私有依赖未泄漏到其链接面）；
+- class_loader 插件路径；
+- logger 对拍基线 `/tmp/logger_baseline/normalized.txt`。
+
+## 8. 关键路径
+
+- 根 CMakeLists.txt；`cmake/CyberRTDdsBackend.cmake`；
+  `cmake/CyberRTLoggerBackend.cmake`；
+- `cyber/logger/log_sink.h`（公开 API 面）；`cyber/component/component_base.h`（gflags 残留）；
+- 本文档：`docs/packaging_and_visibility.md`（未提交，待随实施提交）。
