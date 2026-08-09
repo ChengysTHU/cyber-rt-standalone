@@ -18,8 +18,10 @@
 #define CYBER_COMMON_ENVIRONMENT_H_
 
 #include <cassert>
+#include <cstdlib>
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 
 namespace apollo {
@@ -37,12 +39,35 @@ inline std::string GetEnv(const std::string& var_name,
   return std::string(var);
 }
 
+// Defined in environment.cc (inside libcyber).  Uses dladdr to locate
+// <prefix>/cyber from libcyber.so's own path, so installed packages (and
+// build trees inside the source checkout) get a working default without
+// CYBER_PATH or a baked-in path.
+CYBER_API std::string DefaultWorkRoot();
+
 inline const std::string WorkRoot() {
-  std::string work_root = GetEnv("CYBER_PATH");
-  if (work_root.empty()) {
-    work_root = "/apollo/cyber";
+  // 1) explicit override
+  const char* env = std::getenv("CYBER_PATH");
+  if (env != nullptr && *env != '\0') {
+    return std::string(env);
   }
-  return work_root;
+
+  // 2) relocatable default derived from libcyber.so
+  std::string work_root = DefaultWorkRoot();
+  if (!work_root.empty()) {
+    return work_root;
+  }
+
+#if defined(CYBERRT_DEFAULT_WORK_ROOT)
+  // 3) optional compile-time fallback (set by CMake)
+  work_root = CYBERRT_DEFAULT_WORK_ROOT;
+  if (!work_root.empty()) {
+    return work_root;
+  }
+#endif
+
+  // 4) Apollo-compatible last resort
+  return "/apollo/cyber";
 }
 
 }  // namespace common

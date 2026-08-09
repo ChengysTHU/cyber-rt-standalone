@@ -23,6 +23,8 @@ option(CYBERRT_BUILD_TOOLS
        "Build CyberRT tools (cyberidl and future Apollo tool imports)" ON)
 option(CYBERRT_USE_REAL_BVAR
        "Link real brpc bvar instead of the no-op shim (requires external bvar)" OFF)
+set(CYBERRT_DEFAULT_WORK_ROOT "" CACHE STRING
+    "Compile-time fallback work root, e.g. /opt/cyberrt/cyber. Empty uses dladdr discovery from libcyber.so.")
 
 # ---------------------------------------------------------------------------
 # Dependencies
@@ -173,6 +175,11 @@ if(CYBERRT_USE_REAL_BVAR)
   target_compile_definitions(cyber PRIVATE CYBERRT_USE_REAL_BVAR)
 endif()
 
+if(CYBERRT_DEFAULT_WORK_ROOT)
+  target_compile_definitions(cyber PRIVATE
+    CYBERRT_DEFAULT_WORK_ROOT="${CYBERRT_DEFAULT_WORK_ROOT}")
+endif()
+
 target_compile_options(cyber PRIVATE
   -faligned-new
   -Wno-deprecated-declarations)
@@ -230,6 +237,9 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/cyber/"
 
 install(FILES ${GENERATED_PROTO_HEADERS}
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cyber/proto")
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/cyber/conf/"
+        DESTINATION "cyber/conf")
 
 # Vendored Fast-RTPS 1.x runtime libraries (fastrtps1 backend only): libcyber
 # loads them via its INSTALL_RPATH ($ORIGIN/../third_party/fastrtps/<arch>/lib).
