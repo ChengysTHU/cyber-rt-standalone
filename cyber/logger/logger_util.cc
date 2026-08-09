@@ -27,8 +27,6 @@
 #include <string>
 #include <vector>
 
-#include "glog/logging.h"
-
 namespace apollo {
 namespace cyber {
 namespace logger {

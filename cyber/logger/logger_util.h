@@ -32,9 +32,9 @@
 #include <string>
 #include <vector>
 
-#include "glog/logging.h"
-
+#include "cyber/common/log.h"
 #include "cyber/common/global_data.h"
+#include "cyber/logger/log_sink.h"
 
 namespace apollo {
 namespace cyber {
@@ -62,7 +62,9 @@ int32_t GetMainThreadPid();
 bool PidHasChanged();
 
 inline int32_t MaxLogSize() {
-  return (FLAGS_max_log_size > 0 ? FLAGS_max_log_size : 1);
+  return (GetLoggerSettings().max_log_size > 0
+              ? GetLoggerSettings().max_log_size
+              : 1);
 }
 
 inline void FindModuleName(std::string* log_message, std::string* module_name) {
@@ -76,8 +78,10 @@ inline void FindModuleName(std::string* log_message, std::string* module_name) {
     }
   }
   if (module_name->empty()) {
-    CHECK_NOTNULL(common::GlobalData::Instance());
-    *module_name = common::GlobalData::Instance()->ProcessGroup();
+    auto* global_data = common::GlobalData::Instance();
+    if (global_data != nullptr) {
+      *module_name = global_data->ProcessGroup();
+    }
   }
 }
 

@@ -16,7 +16,18 @@
 
 #include "cyber/logger/log_message.h"
 
+#include <sys/syscall.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
 #include "glog/logging.h"
+
+#include "cyber/logger/log_sink.h"
 
 namespace apollo {
 namespace cyber {
@@ -24,19 +35,13 @@ namespace logger {
 
 namespace {
 
-google::LogSeverity ToGlogSeverity(LogLevel level) {
-  switch (level) {
-    case LogLevel::DEBUG:
-    case LogLevel::INFO:
-      return google::INFO;
-    case LogLevel::WARN:
-      return google::WARNING;
-    case LogLevel::ERROR:
-      return google::ERROR;
-    case LogLevel::FATAL:
-      return google::FATAL;
-  }
-  return google::INFO;
+uint32_t GetTid() {
+  return static_cast<uint32_t>(syscall(SYS_gettid));
+}
+
+const char* BaseName(const char* file) {
+  const char* slash = strrchr(file, '/');
+  return slash != nullptr ? slash + 1 : file;
 }
 
 }  // namespace
@@ -45,14 +50,39 @@ LogMessage::LogMessage(LogLevel level, const char* file, int line)
     : level_(level), file_(file), line_(line) {}
 
 LogMessage::~LogMessage() {
-  // Stage 1: hand the collected text to glog, which formats the line header
-  // and writes through the installed base::Logger (AsyncLogger).  The output
-  // is byte-identical to the pre-refactor macros.  Stage 2 replaces this
-  // delegation with delivery through the CyberRT LogSink registry.
-  google::LogMessage glog_message(file_, line_, ToGlogSeverity(level_));
-  glog_message.stream() << stream_.str();
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+
+  // glog semantics: messages below FLAGS_minloglevel are dropped, but a
+  // FATAL message still terminates the process.
+  if (LogLevelNumber(level_) < GetLoggerSettings().min_log_level) {
+    if (level_ == LogLevel::FATAL) {
+      internal::LogSinkRegistry::Instance().Flush();
+      std::abort();
+    }
+    return;
+  }
+
+  const uint32_t tid = GetTid();
+  const char* base = BaseName(file_);
+  std::string content = stream_.str();
+  internal::LogSinkRegistry::Instance().Write(level_, tv.tv_sec, tv.tv_usec,
+                                              tid, base, line_,
+                                              std::move(content));
+
+  if (level_ == LogLevel::FATAL) {
+    internal::LogSinkRegistry::Instance().Flush();
+    // Print the formatted fatal line to stderr, then abort.  glog additionally
+    // dumps a stack trace here; that part is a documented known difference.
+    std::string line = FormatLogLine(level_, tv.tv_sec, tv.tv_usec, tid, base,
+                                     line_, stream_.str(),
+                                     GetLogLineFormat());
+    fwrite(line.data(), 1, line.size(), stderr);
+    std::abort();
+  }
 }
 
+// Stage 1/2 read glog's FLAGS_v; stage 3 switches to a CyberRT-owned flag.
 bool VLogEnabled(int level) { return FLAGS_v >= level; }
 
 }  // namespace logger

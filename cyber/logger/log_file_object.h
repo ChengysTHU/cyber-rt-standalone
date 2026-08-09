@@ -20,35 +20,28 @@
 #include <cstdint>
 #include <iomanip>
 #include <mutex>
+#include <sstream>
 #include <string>
 
-#include "glog/logging.h"
+#include "cyber/logger/log_sink.h"
 
 namespace apollo {
 namespace cyber {
 namespace logger {
 
-// the C99 format
-typedef int32_t int32;
-typedef uint32_t uint32;
-typedef int64_t int64;
-typedef uint64_t uint64;
-
-using google::LogSeverity;
-using google::NUM_SEVERITIES;
 using std::ostringstream;
 using std::setw;
 using std::string;
 
 // Encapsulates all file-system related state
-class LogFileObject : public google::base::Logger {
+class LogFileObject {
  public:
-  LogFileObject(LogSeverity severity, const char* base_filename);
+  LogFileObject(LogLevel severity, const char* base_filename);
   ~LogFileObject();
 
   void Write(bool force_flush,  // Should we force a flush here?
              time_t timestamp,  // Timestamp for this entry
-             const char* message, size_t message_len) override;
+             const char* message, size_t message_len);
 
   // Configuration options
   void SetBasename(const char* basename);
@@ -56,11 +49,11 @@ class LogFileObject : public google::base::Logger {
   void SetSymlinkBasename(const char* symlink_basename);
 
   // Normal flushing routine
-  void Flush() override;
+  void Flush();
 
   // It is the actual file length for the system loggers,
   // i.e., INFO, ERROR, etc.
-  uint32 LogSize() override {
+  uint32_t LogSize() {
     std::lock_guard<std::mutex> lock(lock_);
     return file_length_;
   }
@@ -73,7 +66,7 @@ class LogFileObject : public google::base::Logger {
   const string& hostname();
 
  private:
-  static const uint32 kRolloverAttemptFrequency = 0x20;
+  static const uint32_t kRolloverAttemptFrequency = 0x20;
 
   std::mutex lock_;
   bool base_filename_selected_;
@@ -81,11 +74,11 @@ class LogFileObject : public google::base::Logger {
   string symlink_basename_;
   string filename_extension_;  // option users can specify (eg to add port#)
   FILE* file_;
-  LogSeverity severity_;
-  uint32 bytes_since_flush_;
-  uint32 file_length_;
+  LogLevel severity_;
+  uint32_t bytes_since_flush_;
+  uint32_t file_length_;
   unsigned int rollover_attempt_;
-  int64 next_flush_time_;  // cycle count at which to flush log
+  int64_t next_flush_time_;  // cycle count at which to flush log
   string hostname_;
 
   // Actually create a logfile using the value of base_filename_ and the

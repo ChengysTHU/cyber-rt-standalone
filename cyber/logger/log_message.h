@@ -21,23 +21,19 @@
 #include <ostream>
 #include <sstream>
 
+#include "cyber/logger/log_sink.h"
+
 namespace apollo {
 namespace cyber {
 namespace logger {
-
-// Severity of a CyberRT log message.  This is the glog-independent level used
-// by the macro layer (cyber/common/log.h) and, from stage 2 on, by the
-// public LogSink interface.
-enum class LogLevel { DEBUG, INFO, WARN, ERROR, FATAL };
 
 // Streaming log message.  The macro layer creates one of these and streams
 // the message content (including the [module] prefix) into stream(); the
 // destructor hands the collected text to the active logger backend.
 //
-// Stage 1: the destructor delegates to glog (google::LogMessage), so the
-// emitted line header and the write path stay byte-identical to the old
-// macros.  Stage 2 replaces the delegation with delivery through the
-// CyberRT LogSink registry.
+// Stage 2: the destructor timestamps the message and delivers it through the
+// CyberRT LogSink registry; the default file backend formats the line header
+// with the configurable template (default glog-identical).
 class LogMessage {
  public:
   LogMessage(LogLevel level, const char* file, int line);

@@ -33,6 +33,7 @@
 #include "cyber/common/global_data.h"
 #include "cyber/data/data_dispatcher.h"
 #include "cyber/logger/async_logger.h"
+#include "cyber/logger/log_sink.h"
 #include "cyber/node/node.h"
 #include "cyber/scheduler/scheduler.h"
 #include "cyber/service_discovery/topology_manager.h"
@@ -44,6 +45,7 @@
 #include "cyber/statistics/statistics.h"
 
 #include "gflags/gflags.h"
+#include "glog/logging.h"
 
 namespace apollo {
 namespace cyber {
@@ -70,20 +72,31 @@ void InitLogger(const char* binary_name) {
     ::apollo::cyber::binary::SetName(binary_name);
   }
 
-  // Init glog
-  google::InitGoogleLogging(binary_name);
-  google::SetLogDestination(google::ERROR, "");
-  google::SetLogDestination(google::WARNING, "");
-  google::SetLogDestination(google::FATAL, "");
+  // Stage 2: migrate the glog flag values into CyberRT-owned settings once,
+  // so the rest of the logger subsystem no longer reads glog flags directly.
+  // Stage 3 replaces this read with CyberRT-owned flags/config.
+  ::apollo::cyber::logger::LoggerSettings settings;
+  settings.log_dir = FLAGS_log_dir;
+  settings.log_link = FLAGS_log_link;
+  settings.min_log_level = FLAGS_minloglevel;
+  settings.max_log_size = FLAGS_max_log_size;
+  settings.log_buf_secs = FLAGS_logbufsecs;
+  settings.stop_logging_if_full_disk = FLAGS_stop_logging_if_full_disk;
+  settings.logfile_mode = FLAGS_logfile_mode;
+  ::apollo::cyber::logger::SetLoggerSettings(settings);
 
-  // Init async logger
-  async_logger = new ::apollo::cyber::logger::AsyncLogger(
-      google::base::GetLogger(FLAGS_minloglevel));
-  google::base::SetLogger(FLAGS_minloglevel, async_logger);
+  // Install the default file backend and start its thread.
+  auto file_logger = std::make_shared<::apollo::cyber::logger::AsyncLogger>();
+  ::apollo::cyber::logger::internal::LogSinkRegistry::Instance()
+      .SetFileLogger(file_logger);
+  async_logger = file_logger.get();
   async_logger->Start();
 }
 
-void StopLogger() { delete async_logger; }
+void StopLogger() {
+  ::apollo::cyber::logger::internal::LogSinkRegistry::Instance().Shutdown();
+  async_logger = nullptr;
+}
 
 }  // namespace
 

@@ -15,3 +15,6 @@ target_link_libraries(logger_test_demo PRIVATE cyber)
 
 add_executable(logger_check_fail_demo logger_check_fail_demo.cc)
 target_link_libraries(logger_check_fail_demo PRIVATE cyber)
+
+add_executable(logger_sink_demo logger_sink_demo.cc)
+target_link_libraries(logger_sink_demo PRIVATE cyber)

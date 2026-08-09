@@ -49,11 +49,10 @@
 #include <sys/types.h>
 
 #include <cassert>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <vector>
-
-#include "glog/log_severity.h"
 
 #include "cyber/logger/logger_util.h"
 
@@ -66,10 +65,29 @@ namespace logger {
 // Globally disable log writing (if disk is full)
 static bool stop_writing = false;
 
-const char* const LogSeverityNames[NUM_SEVERITIES] = {"INFO", "WARNING",
-                                                      "ERROR", "FATAL"};
+namespace {
 
-LogFileObject::LogFileObject(LogSeverity severity, const char* base_filename)
+// Symlink suffix name used by CreateLogfile; only the INFO files are created
+// by the current pipeline, so DEBUG follows INFO.
+const char* SeverityName(LogLevel level) {
+  switch (level) {
+    case LogLevel::DEBUG:
+      return "INFO";
+    case LogLevel::INFO:
+      return "INFO";
+    case LogLevel::WARN:
+      return "WARNING";
+    case LogLevel::ERROR:
+      return "ERROR";
+    case LogLevel::FATAL:
+      return "FATAL";
+  }
+  return "INFO";
+}
+
+}  // namespace
+
+LogFileObject::LogFileObject(LogLevel severity, const char* base_filename)
     : base_filename_selected_(base_filename != nullptr),
       base_filename_((base_filename != nullptr) ? base_filename : ""),
       symlink_basename_("UNKNOWN"),
@@ -83,8 +101,9 @@ LogFileObject::LogFileObject(LogSeverity severity, const char* base_filename)
   if (base_filename_.empty()) {
     base_filename_ = "UNKNOWN";
   }
-  assert(severity >= 0);
-  assert(severity < NUM_SEVERITIES);
+  const int severity_number = static_cast<int>(severity);
+  assert(severity_number >= static_cast<int>(LogLevel::DEBUG));
+  assert(severity_number <= static_cast<int>(LogLevel::FATAL));
 }
 
 LogFileObject::~LogFileObject() {
@@ -138,8 +157,8 @@ void LogFileObject::FlushUnlocked() {
     bytes_since_flush_ = 0;
   }
   // Figure out when we are due for another flush.
-  const int64 next =
-      (FLAGS_logbufsecs * static_cast<int64>(1000000));  // in usec
+  const int64_t next =
+      (GetLoggerSettings().log_buf_secs * static_cast<int64_t>(1000000));
   next_flush_time_ = CycleClock_Now() + UsecToCycles(next);
 }
 
@@ -147,7 +166,8 @@ bool LogFileObject::CreateLogfile(const string& time_pid_string) {
   string string_filename =
       base_filename_ + filename_extension_ + time_pid_string;
   const char* filename = string_filename.c_str();
-  int fd = open(filename, O_WRONLY | O_CREAT | O_EXCL, FLAGS_logfile_mode);
+  int fd = open(filename, O_WRONLY | O_CREAT | O_EXCL,
+                static_cast<mode_t>(GetLoggerSettings().logfile_mode));
   if (fd == -1) {
     return false;
   }
@@ -170,7 +190,7 @@ bool LogFileObject::CreateLogfile(const string& time_pid_string) {
     // take directory from filename
     const char* slash = strrchr(filename, PATH_SEPARATOR);
     const string linkname =
-        symlink_basename_ + '.' + LogSeverityNames[severity_];
+        symlink_basename_ + '.' + SeverityName(severity_);
     string linkpath;
     if (slash) {
       linkpath = string(filename, slash - filename + 1);  // get dirname
@@ -188,9 +208,10 @@ bool LogFileObject::CreateLogfile(const string& time_pid_string) {
     }
 
     // Make an additional link to the log file in a place specified by
-    // FLAGS_log_link, if indicated
-    if (!FLAGS_log_link.empty()) {
-      linkpath = FLAGS_log_link + "/" + linkname;
+    // log_link (was FLAGS_log_link), if indicated
+    const std::string& log_link = GetLoggerSettings().log_link;
+    if (!log_link.empty()) {
+      linkpath = log_link + "/" + linkname;
       unlink(linkpath.c_str());  // delete old one if it exists
       if (symlink(filename, linkpath.c_str()) != 0) {
         // silently ignore failures
@@ -282,7 +303,7 @@ void LogFileObject::Write(bool force_flush, time_t timestamp,
     // greater than 4096, thereby indicating an error.
     errno = 0;
     fwrite(message, 1, message_len, file_);
-    if (FLAGS_stop_logging_if_full_disk &&
+    if (GetLoggerSettings().stop_logging_if_full_disk &&
         errno == ENOSPC) {  // disk full, stop writing to disk
       stop_writing = true;  // until the disk is
       return;

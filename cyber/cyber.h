@@ -24,6 +24,7 @@
 #include "cyber/common/log.h"
 #include "cyber/component/component.h"
 #include "cyber/init.h"
+#include "cyber/logger/log_sink.h"
 #include "cyber/node/node.h"
 #include "cyber/task/task.h"
 #include "cyber/time/time.h"

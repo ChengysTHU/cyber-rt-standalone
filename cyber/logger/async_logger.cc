@@ -22,16 +22,14 @@
 #include <unordered_map>
 
 #include "cyber/base/macros.h"
+#include "cyber/common/log.h"
 #include "cyber/logger/logger_util.h"
 
 namespace apollo {
 namespace cyber {
 namespace logger {
 
-static const std::unordered_map<char, int> log_level_map = {
-    {'F', 3}, {'E', 2}, {'W', 1}, {'I', 0}};
-
-AsyncLogger::AsyncLogger(google::base::Logger* wrapped) : wrapped_(wrapped) {
+AsyncLogger::AsyncLogger() {
   active_buf_.reset(new std::deque<Msg>());
   flushing_buf_.reset(new std::deque<Msg>());
 }
@@ -39,10 +37,9 @@ AsyncLogger::AsyncLogger(google::base::Logger* wrapped) : wrapped_(wrapped) {
 AsyncLogger::~AsyncLogger() { Stop(); }
 
 void AsyncLogger::Start() {
-  CHECK_EQ(state_.load(std::memory_order_acquire), INITTED);
+  ACHECK(state_.load(std::memory_order_acquire) == INITTED);
   state_.store(RUNNING, std::memory_order_release);
   log_thread_ = std::thread(&AsyncLogger::RunThread, this);
-  // std::cout << "Async Logger Start!" << std::endl;
 }
 
 void AsyncLogger::Stop() {
@@ -54,37 +51,40 @@ void AsyncLogger::Stop() {
   FlushBuffer(active_buf_);
   ACHECK(active_buf_->empty());
   ACHECK(flushing_buf_->empty());
-  // std::cout << "Async Logger Stop!" << std::endl;
 }
 
-void AsyncLogger::Write(bool force_flush, time_t timestamp, const char* message,
-                        size_t message_len) {
+void AsyncLogger::WriteRecord(LogLevel level, time_t timestamp, int32_t usec,
+                              uint32_t tid, const char* file, int line,
+                              const std::string& message) {
   if (cyber_unlikely(state_.load(std::memory_order_acquire) != RUNNING)) {
-    // std::cout << "Async Logger not running!" << std::endl;
     return;
   }
-  if (message_len > 0) {
-    auto msg_str = std::string(message, message_len);
-    while (flag_.test_and_set(std::memory_order_acquire)) {
-      cpu_relax();
-    }
-    active_buf_->emplace_back(timestamp, std::move(msg_str),
-                              log_level_map.at(message[0]));
-    flag_.clear(std::memory_order_release);
+  if (message.empty()) {
+    return;
   }
-
-  if (force_flush && timestamp == 0 && message && message_len == 0) {
-    Stop();
+  while (flag_.test_and_set(std::memory_order_acquire)) {
+    cpu_relax();
   }
+  active_buf_->emplace_back(Msg{timestamp, usec, tid, file, line, level,
+                                message});
+  flag_.clear(std::memory_order_release);
 }
 
 void AsyncLogger::Flush() {
+  std::lock_guard<std::mutex> lock(map_mutex_);
   for (auto& module_logger : module_logger_map_) {
     module_logger.second->Flush();
   }
 }
 
-uint32_t AsyncLogger::LogSize() { return wrapped_->LogSize(); }
+uint32_t AsyncLogger::LogSize() {
+  std::lock_guard<std::mutex> lock(map_mutex_);
+  uint32_t total = 0;
+  for (auto& module_logger : module_logger_map_) {
+    total += module_logger.second->LogSize();
+  }
+  return total;
+}
 
 void AsyncLogger::RunThread() {
   while (state_ == RUNNING) {
@@ -102,26 +102,36 @@ void AsyncLogger::RunThread() {
 
 void AsyncLogger::FlushBuffer(const std::unique_ptr<std::deque<Msg>>& buffer) {
   std::string module_name = "";
+  const LoggerSettings settings = GetLoggerSettings();
+  const std::string line_format = GetLogLineFormat();
+  std::lock_guard<std::mutex> lock(map_mutex_);
   while (!buffer->empty()) {
     auto& msg = buffer->front();
     FindModuleName(&(msg.message), &module_name);
 
     if (module_logger_map_.find(module_name) == module_logger_map_.end()) {
       std::string file_name = module_name + ".log.INFO.";
-      if (!FLAGS_log_dir.empty()) {
-        file_name = FLAGS_log_dir + "/" + file_name;
+      if (!settings.log_dir.empty()) {
+        file_name = settings.log_dir + "/" + file_name;
       }
       module_logger_map_[module_name].reset(
-          new LogFileObject(google::INFO, file_name.c_str()));
+          new LogFileObject(LogLevel::INFO, file_name.c_str()));
       module_logger_map_[module_name]->SetSymlinkBasename(module_name.c_str());
     }
-    const bool force_flush = msg.level > 0;
+    const bool force_flush = msg.level == LogLevel::WARN ||
+                             msg.level == LogLevel::ERROR ||
+                             msg.level == LogLevel::FATAL;
+    std::string line = FormatLogLine(msg.level, msg.ts, msg.usec, msg.tid,
+                                     msg.file, msg.line, msg.message,
+                                     line_format);
     module_logger_map_.find(module_name)
-        ->second->Write(force_flush, msg.ts, msg.message.data(),
-                        static_cast<int>(msg.message.size()));
+        ->second->Write(force_flush, msg.ts, line.data(),
+                        static_cast<int>(line.size()));
     buffer->pop_front();
   }
-  Flush();
+  for (auto& module_logger : module_logger_map_) {
+    module_logger.second->Flush();
+  }
 }
 
 }  // namespace logger
