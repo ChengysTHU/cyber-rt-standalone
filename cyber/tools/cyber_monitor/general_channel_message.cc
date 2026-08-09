@@ -16,6 +16,7 @@
 
 #include "cyber/tools/cyber_monitor/general_channel_message.h"
 
+#include <cstdio>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -107,6 +108,21 @@ double GeneralChannelMessage::frame_ratio(void) {
   return frame_ratio_;
 }
 
+int GeneralChannelMessage::RefreshPeriodMs() {
+  const double fr = frame_ratio();
+  if (fr < 5.0) {
+    return 200;  // quiet channel: 5 FPS is enough
+  }
+  int period = static_cast<int>(1000.0 / fr / 2.0);
+  if (period < 5) {
+    return 5;  // cap: never refresh faster than 200 FPS
+  }
+  if (period > 200) {
+    return 200;
+  }
+  return period;
+}
+
 GeneralChannelMessage* GeneralChannelMessage::OpenChannel(
     const std::string& channel_name) {
   if (channel_name.empty() || node_name_.empty()) {
@@ -153,8 +169,6 @@ int GeneralChannelMessage::Render(const Screen* s, int key) {
     default: {
     }
   }
-
-  clear();
 
   int line_no = 0;
 
@@ -240,31 +254,33 @@ void GeneralChannelMessage::RenderDebugString(const Screen* s, int key,
     } else {
       s->AddStr(0, (*line_no)++, "FrameRatio: ");
 
-      std::ostringstream out_str;
-      out_str << std::fixed << std::setprecision(FrameRatio_Precision)
-              << frame_ratio();
-      s->AddStr(out_str.str().c_str());
+      char buf[32];
+      snprintf(buf, sizeof(buf), "%.2f", frame_ratio());
+      s->AddStr(buf);
 
       decltype(channel_message_) channel_msg = CopyMsgPtr();
 
       if (channel_msg->message.size()) {
         s->AddStr(0, (*line_no)++, "RawMessage Size: ");
-        out_str.str("");
-        out_str << channel_msg->message.size() << " Bytes";
-        if (channel_msg->message.size() >= kGB) {
-          out_str << " ("
-                  << static_cast<float>(channel_msg->message.size()) / kGB
-                  << " GB)";
-        } else if (channel_msg->message.size() >= kMB) {
-          out_str << " ("
-                  << static_cast<float>(channel_msg->message.size()) / kMB
-                  << " MB)";
-        } else if (channel_msg->message.size() >= kKB) {
-          out_str << " ("
-                  << static_cast<float>(channel_msg->message.size()) / kKB
-                  << " KB)";
+        const uint64_t msg_size = channel_msg->message.size();
+        char sz[64];
+        if (msg_size >= kGB) {
+          snprintf(sz, sizeof(sz), "%llu Bytes (%.2f GB)",
+                   static_cast<unsigned long long>(msg_size),
+                   static_cast<float>(msg_size) / static_cast<float>(kGB));
+        } else if (msg_size >= kMB) {
+          snprintf(sz, sizeof(sz), "%llu Bytes (%.2f MB)",
+                   static_cast<unsigned long long>(msg_size),
+                   static_cast<float>(msg_size) / static_cast<float>(kMB));
+        } else if (msg_size >= kKB) {
+          snprintf(sz, sizeof(sz), "%llu Bytes (%.2f KB)",
+                   static_cast<unsigned long long>(msg_size),
+                   static_cast<float>(msg_size) / static_cast<float>(kKB));
+        } else {
+          snprintf(sz, sizeof(sz), "%llu Bytes",
+                   static_cast<unsigned long long>(msg_size));
         }
-        s->AddStr(out_str.str().c_str());
+        s->AddStr(sz);
         if (raw_msg_class_->ParseFromString(channel_msg->message)) {
           int lcount = LineCount(*raw_msg_class_, s->Width());
           page_item_count_ = s->Height() - *line_no;

@@ -16,6 +16,7 @@
 
 #include "cyber/tools/cyber_monitor/cyber_topology_message.h"
 
+#include <cstdio>
 #include <iomanip>
 #include <iostream>
 
@@ -37,6 +38,7 @@ CyberTopologyMessage::CyberTopologyMessage(const std::string& channel)
       all_channels_map_() {}
 
 CyberTopologyMessage::~CyberTopologyMessage(void) {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   for (auto item : all_channels_map_) {
     if (!GeneralChannelMessage::IsErrorCode(item.second)) {
       delete item.second;
@@ -55,6 +57,7 @@ bool CyberTopologyMessage::IsFromHere(const std::string& node_name) {
 }
 
 RenderableMessage* CyberTopologyMessage::Child(int line_no) const {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   RenderableMessage* ret = nullptr;
   auto iter = FindChild(line_no);
   if (iter != all_channels_map_.cend() &&
@@ -67,6 +70,7 @@ RenderableMessage* CyberTopologyMessage::Child(int line_no) const {
 
 std::map<std::string, GeneralChannelMessage*>::const_iterator
 CyberTopologyMessage::FindChild(int line_no) const {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   --line_no;
 
   std::map<std::string, GeneralChannelMessage*>::const_iterator ret =
@@ -94,6 +98,7 @@ CyberTopologyMessage::FindChild(int line_no) const {
 
 void CyberTopologyMessage::TopologyChanged(
     const apollo::cyber::proto::ChangeMsg& changeMsg) {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   if (::apollo::cyber::proto::OperateType::OPT_JOIN ==
       changeMsg.operate_type()) {
     bool isWriter = true;
@@ -118,6 +123,7 @@ void CyberTopologyMessage::TopologyChanged(
 
 void CyberTopologyMessage::AddReaderWriter(
     const apollo::cyber::proto::RoleAttributes& role, bool isWriter) {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   const std::string& channel_name = role.channel_name();
 
   if (!specified_channel_.empty() && specified_channel_ != channel_name) {
@@ -174,6 +180,7 @@ void CyberTopologyMessage::AddReaderWriter(
 }
 
 void CyberTopologyMessage::ChangeState(const Screen* s, int key) {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   switch (key) {
     case 'f':
     case 'F':
@@ -209,6 +216,7 @@ void CyberTopologyMessage::ChangeState(const Screen* s, int key) {
 }
 
 int CyberTopologyMessage::Render(const Screen* s, int key) {
+  std::lock_guard<std::recursive_mutex> lock(topology_mutex_);
   page_item_count_ = s->Height() - 1;
   pages_ = static_cast<int>(all_channels_map_.size()) / page_item_count_ + 1;
   ChangeState(s, key);
@@ -262,11 +270,9 @@ int CyberTopologyMessage::Render(const Screen* s, int key) {
                     iter->second->message_type().c_str());
           break;
         case SecondColumnType::MessageFrameRatio: {
-          out_str.str("");
-          out_str << std::fixed << std::setprecision(FrameRatio_Precision)
-                  << iter->second->frame_ratio();
-          s->AddStr(col1_width_ + SecondColumnOffset, line,
-                    out_str.str().c_str());
+          char buf[32];
+          snprintf(buf, sizeof(buf), "%.2f", iter->second->frame_ratio());
+          s->AddStr(col1_width_ + SecondColumnOffset, line, buf);
         } break;
       }
     } else {

@@ -18,6 +18,7 @@
 
 #include <iomanip>
 #include <termios.h>
+#include <unistd.h>
 
 #include "cyber/init.h"
 
@@ -57,6 +58,11 @@ bool Player::Init() {
 }
 
 static char Getch() {
+  // Interactive controls need a terminal; without one (scripts, CI, piped
+  // stdin) skip termios entirely instead of failing with EIO errors.
+  if (!isatty(STDIN_FILENO)) {
+    return 0;
+  }
   char buf = 0;
   struct termios old = {0};
   fflush(stdout);
@@ -212,7 +218,11 @@ bool Player::Start() {
           1e9 +
       static_cast<double>(play_param.start_time_s);
 
-  term_thread_.reset(new std::thread(&Player::ThreadFunc_Term, this));
+  // Keyboard controls (pause/step) only make sense on a terminal; without
+  // one the term thread would busy-poll a non-blocking stdin.
+  if (isatty(STDIN_FILENO)) {
+    term_thread_.reset(new std::thread(&Player::ThreadFunc_Term, this));
+  }
   while (!is_stopped_.load() && apollo::cyber::OK()) {
     if (is_playonce_) {
       consumer_->PlayOnce();

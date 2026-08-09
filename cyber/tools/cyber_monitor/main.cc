@@ -56,6 +56,9 @@ COMMAND ParseOption(int argc, char *const argv[], std::string *command_val) {
     if (strcmp(opt, "-h") == 0) {
       return HELP;
     }
+    if (strcmp(opt, "--help") == 0) {
+      return HELP;
+    }
     if (strcmp(opt, "-c") == 0) {
       if (argv[index + 1]) {
         *command_val = argv[index + 1];

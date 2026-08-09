@@ -17,10 +17,14 @@
 #ifndef CYBER_TOOLS_CYBER_RECORDER_RECORDER_H_
 #define CYBER_TOOLS_CYBER_RECORDER_RECORDER_H_
 
+#include <condition_variable>
+#include <deque>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <regex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -46,6 +50,15 @@ namespace apollo {
 namespace cyber {
 namespace record {
 
+// A message handed from the DDS receiver thread to the dedicated write
+// thread.  The payload is moved by shared_ptr, so the hot path does no
+// serialization or copying.
+struct PendingMessage {
+  std::string channel_name;
+  uint64_t time = 0;
+  std::shared_ptr<RawMessage> message;
+};
+
 class Recorder : public std::enable_shared_from_this<Recorder> {
  public:
   Recorder(const std::string& output, bool all_channels,
@@ -65,6 +78,17 @@ class Recorder : public std::enable_shared_from_this<Recorder> {
   std::shared_ptr<Node> node_ = nullptr;
   std::shared_ptr<RecordWriter> writer_ = nullptr;
   std::shared_ptr<std::thread> display_thread_ = nullptr;
+  // Async write path: the receiver thread only enqueues (no locks on the
+  // file writer, no serialization); a dedicated thread drains the queue and
+  // writes.  When the bounded queue is full the message is dropped and
+  // counted, so a slow disk never stalls the DDS receiver.
+  std::mutex queue_mutex_;
+  std::condition_variable queue_cv_;
+  std::deque<PendingMessage> message_queue_;
+  std::shared_ptr<std::thread> write_thread_ = nullptr;
+  bool writer_stop_ = false;
+  std::atomic<uint64_t> message_dropped_{0};
+  static constexpr size_t kMaxQueueSize = 20000;
   Connection<const ChangeMsg&> change_conn_;
   std::string output_;
   bool all_channels_ = true;
@@ -75,8 +99,8 @@ class Recorder : public std::enable_shared_from_this<Recorder> {
   proto::Header header_;
   std::unordered_map<std::string, std::shared_ptr<ReaderBase>>
       channel_reader_map_;
-  uint64_t message_count_;
-  uint64_t message_time_;
+  std::atomic<uint64_t> message_count_{0};
+  std::atomic<uint64_t> message_time_{0};
 
   bool InitReadersImpl();
 
@@ -91,6 +115,8 @@ class Recorder : public std::enable_shared_from_this<Recorder> {
                       const std::string& channel_name);
 
   void FindNewChannel(const RoleAttributes& role_attr);
+
+  void WriteThreadFunc();
 
   void ShowProgress();
 };

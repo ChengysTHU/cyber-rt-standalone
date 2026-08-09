@@ -18,6 +18,7 @@
 #define TOOLS_CVT_MONITOR_CYBER_TOPOLOGY_MESSAGE_H_
 
 #include <map>
+#include <mutex>
 #include <string>
 
 #include "cyber/tools/cyber_monitor/renderable_message.h"
@@ -63,6 +64,11 @@ class CyberTopologyMessage : public RenderableMessage {
   int col1_width_;
   const std::string& specified_channel_;
   std::map<std::string, GeneralChannelMessage*> all_channels_map_;
+
+  // Topology changes arrive on the DDS subscriber thread while the ncurses
+  // render loop reads/updates the same map on the main thread.  Guard all
+  // map access; recursive because TopologyChanged calls AddReaderWriter.
+  mutable std::recursive_mutex topology_mutex_;
 };
 
 #endif  // TOOLS_CVT_MONITOR_CYBER_TOPOLOGY_MESSAGE_H_

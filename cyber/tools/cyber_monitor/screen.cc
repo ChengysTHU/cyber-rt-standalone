@@ -33,7 +33,6 @@
 #include <ncurses.h> // NOLINT
 
 namespace {
-constexpr double MinHalfFrameRatio = 12.5;
 }
 
 Screen* Screen::Instance(void) {
@@ -133,12 +132,14 @@ void Screen::SetCurrentColor(ColorPair color) const {
 void Screen::AddStr(int x, int y, const char* str) const {
   if (IsInit()) {
     mvaddstr(y, x, str);
+    clrtoeol();  // wipe the rest of the line so shrunk content leaves no tail
   }
 }
 
 void Screen::AddStr(const char* str) const {
   if (IsInit()) {
     addstr(str);
+    clrtoeol();
   }
 }
 
@@ -153,6 +154,7 @@ void Screen::AddStr(int x, int y, ColorPair color, const char* str) const {
   if (IsInit()) {
     attron(COLOR_PAIR(color));
     mvaddstr(y, x, str);
+    clrtoeol();
     attroff(COLOR_PAIR(color));
   }
 }
@@ -229,13 +231,8 @@ void Screen::Run() {
 
     (this->*showFuncs[static_cast<int>(current_state_)])(ch);
 
-    double fr = current_render_obj_->frame_ratio();
-    if (fr < MinHalfFrameRatio) {
-      fr = MinHalfFrameRatio;
-    }
-    int period = static_cast<int>(1000.0 / fr);
-    period >>= 1;
-    std::this_thread::sleep_for(std::chrono::milliseconds(period));
+    std::this_thread::sleep_for(
+        std::chrono::milliseconds(current_render_obj_->RefreshPeriodMs()));
   } while (canRun_);
 }
 
@@ -247,7 +244,6 @@ void Screen::Resize(void) {
 }
 
 void Screen::ShowRenderMessage(int ch) {
-  erase();
   int line_num = current_render_obj_->Render(this, ch);
   const int max_height = std::min(Height(), line_num);
 
@@ -255,7 +251,14 @@ void Screen::ShowRenderMessage(int ch) {
 
   HighlightLine(*y);
   move(*y, 0);
-  refresh();
+  // Incremental refresh: ncurses only pushes changed cells to the terminal.
+  // Clear any stale tail left by a shorter previous frame.
+  for (int yy = max_height; yy < Height(); ++yy) {
+    move(yy, 0);
+    clrtoeol();
+  }
+  wnoutrefresh(stdscr);
+  doupdate();
 
   switch (ch) {
     case 's':

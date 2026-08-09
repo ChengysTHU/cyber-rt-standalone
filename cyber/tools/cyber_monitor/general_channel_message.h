@@ -75,6 +75,7 @@ class GeneralChannelMessage : public GeneralMessageBase {
   bool has_message_come(void) const { return has_message_come_; }
 
   double frame_ratio(void) override;
+  int RefreshPeriodMs() override;
 
   const std::string& NodeName(void) const { return node_name_; }
 

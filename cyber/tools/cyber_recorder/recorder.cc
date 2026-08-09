@@ -96,7 +96,9 @@ bool Recorder::Start() {
   }
   message_count_ = 0;
   message_time_ = 0;
+  message_dropped_ = 0;
   is_started_ = true;
+  write_thread_.reset(new std::thread(&Recorder::WriteThreadFunc, this));
   display_thread_ =
       std::make_shared<std::thread>([this]() { this->ShowProgress(); });
   if (display_thread_ == nullptr) {
@@ -111,6 +113,17 @@ bool Recorder::Stop() {
     return false;
   }
   is_stopping_ = true;
+  // Drain the async queue first so every enqueued message lands in the file
+  // before it is closed.
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    writer_stop_ = true;
+  }
+  queue_cv_.notify_all();
+  if (write_thread_ && write_thread_->joinable()) {
+    write_thread_->join();
+    write_thread_ = nullptr;
+  }
   if (!FreeReadersImpl()) {
     AERROR << " _free_readers error.";
     return false;
@@ -272,12 +285,44 @@ void Recorder::ReaderCallback(const std::shared_ptr<RawMessage>& message,
   }
 
   message_time_ = Time::Now().ToNanosecond();
-  if (!writer_->WriteMessage(channel_name, message, message_time_)) {
-    AERROR << "write data fail, channel: " << channel_name;
-    return;
+  PendingMessage pending;
+  pending.channel_name = channel_name;
+  pending.time = message_time_;
+  pending.message = message;  // shared_ptr refcount only, no payload copy
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    if (message_queue_.size() >= kMaxQueueSize) {
+      ++message_dropped_;
+      return;
+    }
+    message_queue_.push_back(std::move(pending));
   }
+  queue_cv_.notify_one();
+  ++message_count_;
+}
 
-  message_count_++;
+void Recorder::WriteThreadFunc() {
+  while (true) {
+    PendingMessage pending;
+    {
+      std::unique_lock<std::mutex> lock(queue_mutex_);
+      queue_cv_.wait(lock, [this] {
+        return writer_stop_ || !message_queue_.empty();
+      });
+      if (message_queue_.empty()) {
+        if (writer_stop_) {
+          break;
+        }
+        continue;
+      }
+      pending = std::move(message_queue_.front());
+      message_queue_.pop_front();
+    }
+    if (!writer_->WriteMessage(pending.channel_name, pending.message,
+                               pending.time)) {
+      AERROR << "write data fail, channel: " << pending.channel_name;
+    }
+  }
 }
 
 void Recorder::ShowProgress() {
@@ -286,8 +331,11 @@ void Recorder::ShowProgress() {
               << message_time_ / 1000000000
               << "    Progress: " << channel_reader_map_.size() << " channels, "
               << message_count_ << " messages";
+    if (message_dropped_ > 0) {
+      std::cout << " (" << message_dropped_ << " dropped)";
+    }
     std::cout.flush();
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
   }
   std::cout << std::endl;
 }

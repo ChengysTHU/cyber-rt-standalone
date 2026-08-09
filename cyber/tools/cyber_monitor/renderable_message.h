@@ -41,6 +41,11 @@ class RenderableMessage {
 
   virtual double frame_ratio(void) { return frame_ratio_; }
 
+  // Refresh period for the render loop.  Base (topology view) uses a fixed
+  // 50 ms; channel detail views may drive it from the channel message rate
+  // (with a cap) to show fresh messages promptly.
+  virtual int RefreshPeriodMs() { return 50; }
+
   RenderableMessage* parent(void) const { return parent_; }
   void set_parent(RenderableMessage* parent) {
     if (parent == parent_) {
