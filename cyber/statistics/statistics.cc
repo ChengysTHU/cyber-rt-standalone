@@ -16,6 +16,12 @@
 
 #include "cyber/statistics/statistics.h"
 
+#if defined(CYBERRT_USE_REAL_BVAR)
+#include <bvar/bvar.h>
+#else
+#include "third_party/var/bvar/bvar.h"
+#endif
+
 namespace apollo {
 namespace cyber {
 namespace statistics {
@@ -70,16 +76,122 @@ bool Statistics::RegisterChanVar(const proto::RoleAttributes& role_attr) {
   return true;
 }
 
-StatusVarPtr Statistics::GetProcStatusVar(
-                          const proto::RoleAttributes& role_attr) {
-  auto v = status_map_.find(GetStartProcessStatusKey(role_attr));
-  if (v == status_map_.end()) {
-    return nullptr;
+bool Statistics::CreateSpan(std::string name, uint64_t min_ns) {
+  if (cyber_unlikely(span_handlers_.find(name) != span_handlers_.end())) {
+    AERROR << "span handler " << name << "has been created!";
+    return false;
   }
-  return v->second;
+  auto handler = std::make_shared<SpanHandler>();
+  handler->name = name;
+  handler->span_trace_node =
+          std::make_shared<::bvar::LatencyRecorder>(name, "user", 1200);
+  handler->min_ns = min_ns;
+
+  span_handlers_[name] = std::move(handler);
+  return true;
 }
 
-LatencyVarPtr Statistics::GetChanProcVar(
+VarHandle Statistics::CreateAdder(const proto::RoleAttributes& role_attr) {
+  std::string expose_name =
+      role_attr.node_name() + "-" + role_attr.channel_name();
+  return std::make_shared<::bvar::Adder<int32_t>>(expose_name);
+}
+
+void Statistics::AddCount(VarHandle var, int64_t val) {
+  if (var == nullptr) {
+    return;
+  }
+  auto* adder = static_cast<::bvar::Adder<int32_t>*>(var.get());
+  *adder << static_cast<int32_t>(val);
+}
+
+int32_t Statistics::GetCount(VarHandle var) {
+  if (var == nullptr) {
+    return 0;
+  }
+  auto* adder = static_cast<::bvar::Adder<int32_t>*>(var.get());
+  return adder->get_value();
+}
+
+bool Statistics::SetProcStatus(const proto::RoleAttributes& role_attr,
+                               uint64_t val) {
+  if (disable_chan_var_) {
+    return true;
+  }
+  if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
+    return true;
+  }
+  auto var_ptr = GetProcStatusVar(role_attr);
+  if (var_ptr != nullptr) {
+    auto* status = static_cast<::bvar::Status<uint64_t>*>(var_ptr.get());
+    status->set_value(val);
+    return true;
+  }
+  return false;
+}
+
+bool Statistics::GetProcStatus(const proto::RoleAttributes& role_attr,
+                               uint64_t* val) {
+  if (disable_chan_var_) {
+    *val = 0;
+    return true;
+  }
+  if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
+    return false;
+  }
+  auto var_ptr = GetProcStatusVar(role_attr);
+  if (var_ptr != nullptr) {
+    auto* status = static_cast<::bvar::Status<uint64_t>*>(var_ptr.get());
+    *val = status->get_value();
+    return true;
+  }
+  return false;
+}
+
+bool Statistics::SetTotalMsgsStatus(const proto::RoleAttributes& role_attr,
+                                    int32_t val) {
+  if (disable_chan_var_) {
+    return true;
+  }
+  if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
+    return true;
+  }
+  auto var_ptr = GetTotalMsgsStatusVar(role_attr);
+  if (var_ptr != nullptr) {
+    auto* status = static_cast<::bvar::Status<uint64_t>*>(var_ptr.get());
+    status->set_value(static_cast<uint64_t>(val));
+    return true;
+  }
+  return false;
+}
+
+bool Statistics::AddRecvCount(const proto::RoleAttributes& role_attr,
+                              int total_msg_val) {
+  if (disable_chan_var_) {
+    return true;
+  }
+  if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
+    return true;
+  }
+
+  auto var_ptr = GetAdderVar(role_attr);
+  if (var_ptr == nullptr) {
+    return true;
+  }
+
+  auto* adder = static_cast<::bvar::Adder<int32_t>*>(var_ptr.get());
+  if cyber_unlikely(first_recv_) {
+    *adder << total_msg_val;
+    first_recv_ = false;
+    return true;
+  }
+
+  *adder << 1;
+
+  return true;
+}
+
+VarHandle Statistics::GetChanProcVar(
                     const proto::RoleAttributes& role_attr) {
   auto v = latency_map_.find(GetProcLatencyKey(role_attr));
   if (v == latency_map_.end()) {
@@ -88,7 +200,7 @@ LatencyVarPtr Statistics::GetChanProcVar(
   return v->second;
 }
 
-LatencyVarPtr Statistics::GetChanTranVar(
+VarHandle Statistics::GetChanTranVar(
                     const proto::RoleAttributes& role_attr) {
   auto v = latency_map_.find(GetTranLatencyKey(role_attr));
   if (v == latency_map_.end()) {
@@ -97,7 +209,7 @@ LatencyVarPtr Statistics::GetChanTranVar(
   return v->second;
 }
 
-LatencyVarPtr Statistics::GetChanCyberVar(
+VarHandle Statistics::GetChanCyberVar(
                     const proto::RoleAttributes& role_attr) {
   auto v = latency_map_.find(GetCyberLatencyKey(role_attr));
   if (v == latency_map_.end()) {
@@ -106,7 +218,16 @@ LatencyVarPtr Statistics::GetChanCyberVar(
   return v->second;
 }
 
-StatusVarPtr Statistics::GetTotalMsgsStatusVar(
+VarHandle Statistics::GetProcStatusVar(
+                      const proto::RoleAttributes& role_attr) {
+  auto v = status_map_.find(GetStartProcessStatusKey(role_attr));
+  if (v == status_map_.end()) {
+    return nullptr;
+  }
+  return v->second;
+}
+
+VarHandle Statistics::GetTotalMsgsStatusVar(
                       const proto::RoleAttributes& role_attr) {
   auto v = status_map_.find(GetTotalMsgsStatusKey(role_attr));
   if (v == status_map_.end()) {
@@ -115,7 +236,7 @@ StatusVarPtr Statistics::GetTotalMsgsStatusVar(
   return v->second;
 }
 
-AdderVarPtr Statistics::GetAdderVar(
+VarHandle Statistics::GetAdderVar(
                       const proto::RoleAttributes& role_attr) {
   auto v = adder_map_.find(GetTotalRecvStatusKey(role_attr));
   if (v == adder_map_.end()) {
@@ -124,6 +245,14 @@ AdderVarPtr Statistics::GetAdderVar(
   return v->second;
 }
 
+bool Statistics::AddLatencySample(VarHandle var, uint64_t sample) {
+  if (var == nullptr) {
+    return false;
+  }
+  auto* recorder = static_cast<::bvar::LatencyRecorder*>(var.get());
+  *recorder << sample;
+  return true;
+}
 
 }  // namespace statistics
 }  // namespace cyber

@@ -32,21 +32,22 @@
 #include "cyber/proto/role_attributes.pb.h"
 #include "cyber/common/macros.h"
 #include "cyber/time/time.h"
-#include "third_party/var/bvar/bvar.h"
 
 namespace apollo {
 namespace cyber {
 namespace statistics {
 
-using LatencyVarPtr = std::shared_ptr<::bvar::LatencyRecorder>;
-using StatusVarPtr = std::shared_ptr<::bvar::Status<uint64_t>>;
-using AdderVarPtr = std::shared_ptr<::bvar::Adder<int32_t>>;
+// Opaque handle to an internal metrics variable.  The concrete bvar
+// implementation (the no-op shim, or the real bvar when
+// CYBERRT_USE_REAL_BVAR is enabled) is private to statistics.cc and never
+// appears in the public headers.
+using VarHandle = std::shared_ptr<void>;
 
 struct SpanHandler {
   std::string name;
   uint64_t start_time;
   uint64_t end_time;
-  std::shared_ptr<::bvar::LatencyRecorder> span_trace_node;
+  VarHandle span_trace_node;
   uint64_t min_ns = 0;
 };
 
@@ -57,7 +58,7 @@ class Statistics {
   ~Statistics() {}
   bool RegisterChanVar(const proto::RoleAttributes& role_attr);
 
-  inline bool CreateSpan(std::string name, uint64_t min_ns = 0);
+  bool CreateSpan(std::string name, uint64_t min_ns = 0);
   inline bool StartSpan(std::string name);
   inline bool EndSpan(std::string name);
 
@@ -65,13 +66,12 @@ class Statistics {
     disable_chan_var_ = true;
   }
 
-  template <typename SampleT>
-  std::shared_ptr<::bvar::Adder<SampleT>> CreateAdder(
-                        const proto::RoleAttributes& role_attr) {
-    std::string expose_name =
-      role_attr.node_name() + "-" + role_attr.channel_name();
-    return std::make_shared<::bvar::Adder<SampleT>>(expose_name);
-  }
+  // Creates an opaque message counter (used by the transport layer).
+  VarHandle CreateAdder(const proto::RoleAttributes& role_attr);
+
+  // Opaque-counter operations used by the transport layer (transmitter.h).
+  void AddCount(VarHandle var, int64_t val);
+  int32_t GetCount(VarHandle var);
 
   template <typename SampleT>
   bool SamplingProcLatency(
@@ -81,7 +81,7 @@ class Statistics {
     }
     auto var_ptr = GetChanProcVar(role_attr);
     if (var_ptr != nullptr) {
-      (*var_ptr) << sample;
+      AddLatencySample(var_ptr, static_cast<uint64_t>(sample));
     } else {
       return false;
     }
@@ -99,7 +99,7 @@ class Statistics {
     }
     auto var_ptr = GetChanTranVar(role_attr);
     if (var_ptr != nullptr) {
-      (*var_ptr) << sample;
+      AddLatencySample(var_ptr, static_cast<uint64_t>(sample));
     } else {
       return false;
     }
@@ -117,98 +117,36 @@ class Statistics {
     }
     auto var_ptr = GetChanCyberVar(role_attr);
     if (var_ptr != nullptr) {
-      (*var_ptr) << sample;
+      AddLatencySample(var_ptr, static_cast<uint64_t>(sample));
     } else {
       return false;
     }
     return true;
   }
 
-  bool SetProcStatus(const proto::RoleAttributes& role_attr, uint64_t val) {
-    if (disable_chan_var_) {
-      return true;
-    }
-    if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
-      return true;
-    }
-    auto var_ptr = GetProcStatusVar(role_attr);
-    if (var_ptr != nullptr) {
-      var_ptr->set_value(val);
-    } else {
-      return false;
-    }
-    return true;
-  }
+  bool SetProcStatus(const proto::RoleAttributes& role_attr, uint64_t val);
 
-  bool GetProcStatus(const proto::RoleAttributes& role_attr, uint64_t* val) {
-    if (disable_chan_var_) {
-      *val = 0;
-      return true;
-    }
-    if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
-      return false;
-    }
-    auto var_ptr = GetProcStatusVar(role_attr);
-    if (var_ptr != nullptr) {
-      *val = var_ptr->get_value();
-    } else {
-      return false;
-    }
-    return true;
-  }
+  bool GetProcStatus(const proto::RoleAttributes& role_attr, uint64_t* val);
 
-  bool SetTotalMsgsStatus(const proto::RoleAttributes& role_attr, int32_t val) {
-    if (disable_chan_var_) {
-      return true;
-    }
-    if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
-      return true;
-    }
-    auto var_ptr = GetTotalMsgsStatusVar(role_attr);
-    if (var_ptr != nullptr) {
-      var_ptr->set_value(val);
-    } else {
-      return false;
-    }
-    return true;
-  }
+  bool SetTotalMsgsStatus(const proto::RoleAttributes& role_attr, int32_t val);
 
-  bool AddRecvCount(const proto::RoleAttributes& role_attr, int total_msg_val) {
-    if (disable_chan_var_) {
-      return true;
-    }
-    if (role_attr.channel_name() == TIMER_COMPONENT_CHAN_NAME) {
-      return true;
-    }
-
-    auto var_ptr = GetAdderVar(role_attr);
-    if (var_ptr == nullptr) {
-      return true;
-    }
-
-    if cyber_unlikely(first_recv_) {
-      (*var_ptr) << total_msg_val;
-      first_recv_ = false;
-      return true;
-    }
-
-    (*var_ptr) << 1;
-
-    return true;
-  }
+  bool AddRecvCount(const proto::RoleAttributes& role_attr, int total_msg_val);
 
  private:
-  LatencyVarPtr GetChanProcVar(const proto::RoleAttributes& role_attr);
+  VarHandle GetChanProcVar(const proto::RoleAttributes& role_attr);
 
-  LatencyVarPtr GetChanTranVar(const proto::RoleAttributes& role_attr);
+  VarHandle GetChanTranVar(const proto::RoleAttributes& role_attr);
 
-  LatencyVarPtr GetChanCyberVar(const proto::RoleAttributes& role_attr);
+  VarHandle GetChanCyberVar(const proto::RoleAttributes& role_attr);
 
-  StatusVarPtr GetProcStatusVar(const proto::RoleAttributes& role_attr);
+  VarHandle GetProcStatusVar(const proto::RoleAttributes& role_attr);
 
-  AdderVarPtr GetAdderVar(const proto::RoleAttributes& role_attr);
+  VarHandle GetAdderVar(const proto::RoleAttributes& role_attr);
 
-  StatusVarPtr GetTotalMsgsStatusVar(const proto::RoleAttributes& role_attr);
+  VarHandle GetTotalMsgsStatusVar(const proto::RoleAttributes& role_attr);
+
+  // Adds a latency sample to an opaque LatencyRecorder handle.
+  bool AddLatencySample(VarHandle var, uint64_t sample);
 
   inline uint64_t GetMicroTimeNow() const noexcept;
 
@@ -244,9 +182,9 @@ class Statistics {
     return role_attr.node_name() + "-" + role_attr.channel_name() + "recv-msgs";
   }
 
-  std::unordered_map<std::string, LatencyVarPtr> latency_map_;
-  std::unordered_map<std::string, StatusVarPtr> status_map_;
-  std::unordered_map<std::string, AdderVarPtr> adder_map_;
+  std::unordered_map<std::string, VarHandle> latency_map_;
+  std::unordered_map<std::string, VarHandle> status_map_;
+  std::unordered_map<std::string, VarHandle> adder_map_;
 
   std::unordered_map<std::string, std::shared_ptr<SpanHandler>> span_handlers_;
 
@@ -258,21 +196,6 @@ class Statistics {
 
 inline uint64_t Statistics::GetMicroTimeNow() const noexcept {
   return Time::Now().ToMicrosecond();
-}
-
-inline bool Statistics::CreateSpan(std::string name, uint64_t min_ns) {
-  if (cyber_unlikely(span_handlers_.find(name) != span_handlers_.end())) {
-    AERROR << "span handler " << name << "has been created!";
-    return false;
-  }
-  auto handler = std::make_shared<SpanHandler>();
-  handler->name = name;
-  handler->span_trace_node = std::move(
-          std::make_shared<::bvar::LatencyRecorder>(name, "user", 1200));
-  handler->min_ns = min_ns;
-
-  span_handlers_[name] = std::move(handler);
-  return true;
 }
 
 inline bool Statistics::StartSpan(std::string name) {
@@ -303,7 +226,7 @@ inline bool Statistics::EndSpan(std::string name) {
     AWARN << "Time span is larger than INT32_MAX: " << diff << ", drop it...";
     return false;
   }
-  *(handler->span_trace_node) << diff;
+  AddLatencySample(handler->span_trace_node, diff);
   return true;
 }
 

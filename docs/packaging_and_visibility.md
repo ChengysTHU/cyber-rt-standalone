@@ -21,8 +21,9 @@
     `compiler/parser.h`）→ 必须 PUBLIC；
   - **gflags**：仅 `cyber/component/component_base.h:25` 一行残留
     `#include "gflags/gflags.h"`，无任何符号使用 → 删掉后 gflags 可转 PRIVATE；
-  - **bvar 桩**：`cyber/statistics/statistics.h` 引用仓库内
-    `third_party/var/bvar/bvar.h` → 安装时须随包分发；
+  - **bvar**：原 `statistics.h`/`transmitter.h` 直接引用 bvar 类型；已改为
+    不透明句柄（`statistics::VarHandle`），bvar 完全收进 `statistics.cc`
+    （fake 桩或 real bvar 均不再暴露到公开头）；
 - 私有使用证据（只在 .cc）：nlohmann_json→`common/file.cc`；tinyxml2→plugin `*.cc`；
   uuid→`transport/common/identity.cc`（`identity.h` 无引用）；glog/spdlog→
   `logger/backend/*.cc`；fastrtps/ddsc→`dds/backend/*`；

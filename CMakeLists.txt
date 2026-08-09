@@ -134,6 +134,7 @@ target_include_directories(cyber PUBLIC
 
 if(CYBERRT_USE_REAL_BVAR)
   target_include_directories(cyber PRIVATE "${BVAR_INCLUDE_DIR}")
+  target_compile_definitions(cyber PRIVATE CYBERRT_USE_REAL_BVAR)
 endif()
 
 target_compile_options(cyber PRIVATE
