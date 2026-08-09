@@ -163,9 +163,12 @@ function(cyberrt_add_message_library)
   else()
     find_program(_cyberidl_exe NAMES cyberidl NO_CMAKE_FIND_ROOT_PATH)
     if(NOT _cyberidl_exe)
-      message(FATAL_ERROR
-              "cyberrt_add_message_library: cyberidl not found. Install "
-              "cyberrt with the cyberidl tool or put it on PATH.")
+      message(WARNING
+              "cyberrt_add_message_library(${MSG_TARGET}): cyberidl not "
+              "found; skipping the workspace message consistency check. "
+              "Install cyberrt with the cyberidl tool (CYBERRT_BUILD_TOOLS=ON) "
+              "or put it on PATH to enable it.")
+      return()
     endif()
   endif()
 

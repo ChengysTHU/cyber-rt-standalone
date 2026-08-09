@@ -19,6 +19,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(CYBERRT_BUILD_EXAMPLES "Build CyberRT examples" ON)
+option(CYBERRT_BUILD_TOOLS
+       "Build CyberRT tools (cyberidl and future Apollo tool imports)" ON)
 option(CYBERRT_USE_REAL_BVAR
        "Link real brpc bvar instead of the no-op shim (requires external bvar)" OFF)
 
@@ -310,16 +312,15 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cyberrt.pc"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 
 # ---------------------------------------------------------------------------
-# cyberidl tool: message type generation + workspace consistency check
+# Tools
+#
+# Each tool lives in tools/<name>/ with its own CMakeLists.txt; new tools
+# (e.g. future imports from Apollo: cyber_recorder, cyber_monitor, ...) are
+# added there instead of growing the root file.
 # ---------------------------------------------------------------------------
-add_executable(cyberidl
-  "${CMAKE_CURRENT_SOURCE_DIR}/tools/cyberidl/cyberidl.cc")
-target_link_libraries(cyberidl PRIVATE protobuf::libprotobuf)
-set_target_properties(cyberidl PROPERTIES
-  VERSION ${PROJECT_VERSION}
-  SOVERSION ${PROJECT_VERSION_MAJOR})
-install(TARGETS cyberidl
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+if(CYBERRT_BUILD_TOOLS)
+  add_subdirectory(tools)
+endif()
 
 # ---------------------------------------------------------------------------
 # Examples
