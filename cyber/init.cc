@@ -32,7 +32,6 @@
 #include "cyber/common/file.h"
 #include "cyber/common/global_data.h"
 #include "cyber/data/data_dispatcher.h"
-#include "cyber/logger/async_logger.h"
 #include "cyber/logger/log_sink.h"
 #include "cyber/node/node.h"
 #include "cyber/scheduler/scheduler.h"
@@ -45,7 +44,6 @@
 #include "cyber/statistics/statistics.h"
 
 #include "gflags/gflags.h"
-#include "glog/logging.h"
 
 namespace apollo {
 namespace cyber {
@@ -62,7 +60,7 @@ bool g_atexit_registered = false;
 std::mutex g_mutex;
 std::unique_ptr<Node> clock_node;
 
-logger::AsyncLogger* async_logger = nullptr;
+logger::internal::LogBackend* default_backend = nullptr;
 
 void InitLogger(const char* binary_name) {
   const char* slash = strrchr(binary_name, '/');
@@ -72,30 +70,57 @@ void InitLogger(const char* binary_name) {
     ::apollo::cyber::binary::SetName(binary_name);
   }
 
-  // Stage 2: migrate the glog flag values into CyberRT-owned settings once,
-  // so the rest of the logger subsystem no longer reads glog flags directly.
-  // Stage 3 replaces this read with CyberRT-owned flags/config.
-  ::apollo::cyber::logger::LoggerSettings settings;
-  settings.log_dir = FLAGS_log_dir;
-  settings.log_link = FLAGS_log_link;
-  settings.min_log_level = FLAGS_minloglevel;
-  settings.max_log_size = FLAGS_max_log_size;
-  settings.log_buf_secs = FLAGS_logbufsecs;
-  settings.stop_logging_if_full_disk = FLAGS_stop_logging_if_full_disk;
-  settings.logfile_mode = FLAGS_logfile_mode;
-  ::apollo::cyber::logger::SetLoggerSettings(settings);
+  // Apply cyber.pb.conf logger settings BEFORE the backend's first write:
+  // GlobalData's construction logs "host ip" as the first line, and the glog
+  // backend creates its destination file on that very write.  Parsing the
+  // conf directly here keeps the settings in place before any log is emitted.
+  ::apollo::cyber::proto::CyberConfig cyber_config;
+  if (common::GetProtoFromFile(
+          common::GetAbsolutePath(common::WorkRoot(), "conf/cyber.pb.conf"),
+          &cyber_config) &&
+      cyber_config.has_logger_conf()) {
+    const auto& logger_conf = cyber_config.logger_conf();
+    ::apollo::cyber::logger::LoggerSettings settings;
+    if (logger_conf.has_log_dir()) {
+      settings.log_dir = logger_conf.log_dir();
+    }
+    if (logger_conf.has_log_link()) {
+      settings.log_link = logger_conf.log_link();
+    }
+    if (logger_conf.has_min_log_level()) {
+      settings.min_log_level = logger_conf.min_log_level();
+    }
+    if (logger_conf.has_max_log_size()) {
+      settings.max_log_size = logger_conf.max_log_size();
+    }
+    if (logger_conf.has_log_buf_secs()) {
+      settings.log_buf_secs = logger_conf.log_buf_secs();
+    }
+    if (logger_conf.has_stop_logging_if_full_disk()) {
+      settings.stop_logging_if_full_disk =
+          logger_conf.stop_logging_if_full_disk();
+    }
+    if (logger_conf.has_logfile_mode()) {
+      settings.logfile_mode = logger_conf.logfile_mode();
+    }
+    ::apollo::cyber::logger::SetLoggerSettings(settings);
+    if (logger_conf.has_verbose_level()) {
+      ::apollo::cyber::logger::SetVerboseLevel(logger_conf.verbose_level());
+    }
+  }
 
-  // Install the default file backend and start its thread.
-  auto file_logger = std::make_shared<::apollo::cyber::logger::AsyncLogger>();
+  // Install the default backend selected at build time (builtin/glog/spdlog).
+  auto backend =
+      ::apollo::cyber::logger::internal::CreateDefaultLogBackend(binary_name);
   ::apollo::cyber::logger::internal::LogSinkRegistry::Instance()
-      .SetFileLogger(file_logger);
-  async_logger = file_logger.get();
-  async_logger->Start();
+      .SetDefaultBackend(backend);
+  backend->Start();
+  default_backend = backend.get();
 }
 
 void StopLogger() {
   ::apollo::cyber::logger::internal::LogSinkRegistry::Instance().Shutdown();
-  async_logger = nullptr;
+  default_backend = nullptr;
 }
 
 }  // namespace
@@ -116,8 +141,11 @@ bool Init(const char* binary_name, const std::string& dag_info) {
   }
 
   InitLogger(binary_name);
-  auto thread = const_cast<std::thread*>(async_logger->LogThread());
-  scheduler::Instance()->SetInnerThreadAttr("async_log", thread);
+  scheduler::Instance();
+  if (default_backend != nullptr && default_backend->LogThread() != nullptr) {
+    scheduler::Instance()->SetInnerThreadAttr(
+        "async_log", const_cast<std::thread*>(default_backend->LogThread()));
+  }
   SysMo::Instance();
   std::signal(SIGINT, OnShutdown);
   // Register exit handlers

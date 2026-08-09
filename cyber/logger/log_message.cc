@@ -25,8 +25,6 @@
 #include <cstring>
 #include <string>
 
-#include "glog/logging.h"
-
 #include "cyber/logger/log_sink.h"
 
 namespace apollo {
@@ -82,8 +80,9 @@ LogMessage::~LogMessage() {
   }
 }
 
-// Stage 1/2 read glog's FLAGS_v; stage 3 switches to a CyberRT-owned flag.
-bool VLogEnabled(int level) { return FLAGS_v >= level; }
+// Stage 3: CyberRT-owned verbose level (default 0, matching old glog FLAGS_v
+// default; enable debug output with logger::SetVerboseLevel(4)).
+bool VLogEnabled(int level) { return GetVerboseLevel() >= level; }
 
 }  // namespace logger
 }  // namespace cyber

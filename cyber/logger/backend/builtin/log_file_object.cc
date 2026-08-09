@@ -42,7 +42,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *****************************************************************************/
-#include "cyber/logger/log_file_object.h"
+#include "cyber/logger/backend/builtin/log_file_object.h"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -54,7 +54,7 @@
 #include <iostream>
 #include <vector>
 
-#include "cyber/logger/logger_util.h"
+#include "cyber/logger/backend/builtin/logger_util.h"
 
 namespace apollo {
 namespace cyber {

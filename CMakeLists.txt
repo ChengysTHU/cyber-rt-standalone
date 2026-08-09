@@ -24,7 +24,6 @@ option(CYBERRT_USE_REAL_BVAR
 # Dependencies
 # ---------------------------------------------------------------------------
 find_package(Protobuf REQUIRED)
-find_package(glog REQUIRED)
 find_package(gflags REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(TinyXML2 REQUIRED)
@@ -42,6 +41,9 @@ find_path(UUID_INCLUDE_DIR NAMES uuid/uuid.h REQUIRED)
 # ---------------------------------------------------------------------------
 include(cmake/CyberRTDdsBackend.cmake)
 cyberrt_select_dds_backend()
+
+include(cmake/CyberRTLoggerBackend.cmake)
+cyberrt_select_logger_backend()
 
 if(CYBERRT_USE_REAL_BVAR)
   find_path(BVAR_INCLUDE_DIR NAMES bvar/bvar.h REQUIRED)
@@ -84,7 +86,7 @@ file(GLOB_RECURSE CYBER_CORE_SOURCES CONFIGURE_DEPENDS
 # Backend sources are selected by the backend's own CMakeLists; exclude the
 # backend directories from the recursive glob to avoid double compilation.
 list(FILTER CYBER_CORE_SOURCES EXCLUDE REGEX
-     ".*/cyber/transport/dds/backend/.*")
+     ".*/cyber/transport/dds/backend/.*|.*/cyber/logger/backend/.*")
 # The DDS backend module hands in its source files and may also provide extra
 # sources (e.g. the build-time generated CycloneDDS idlc type support).
 # Extra sources are produced by build-time custom commands, so mark GENERATED.
@@ -94,7 +96,8 @@ if(CYBERRT_DDS_BACKEND_EXTRA_SOURCES)
 endif()
 list(APPEND CYBER_CORE_SOURCES
      ${CYBERRT_DDS_BACKEND_SOURCES}
-     ${CYBERRT_DDS_BACKEND_EXTRA_SOURCES})
+     ${CYBERRT_DDS_BACKEND_EXTRA_SOURCES}
+     ${CYBERRT_LOGGER_BACKEND_SOURCES})
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
   list(APPEND CYBER_CORE_SOURCES
@@ -128,10 +131,10 @@ target_compile_options(cyber PRIVATE
 target_link_libraries(cyber PUBLIC
   protobuf::libprotobuf
   protobuf::libprotoc
-  glog::glog
   ${GFLAGS_TARGET}
   nlohmann_json::nlohmann_json
   tinyxml2::tinyxml2
+  cyberrt_logger::backend
   cyberrt_dds::backend
   ${UUID_LIBRARY}
   pthread

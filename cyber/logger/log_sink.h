@@ -22,6 +22,7 @@
 #include <ctime>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace apollo {
 namespace cyber {
@@ -86,16 +87,34 @@ struct LoggerSettings {
 LoggerSettings GetLoggerSettings();
 void SetLoggerSettings(const LoggerSettings& settings);
 
-// Public sink interface.  Every CyberRT log line (message content carries the
-// "[module]" prefix) is delivered to an installed custom sink; the default
-// file backend is selected by SetFileLogEnabled.  Custom sinks are invoked on
-// the thread that produced the log message and receive the content without a
-// formatted header, so they are free to apply their own layout.
+// Verbose level backing ADEBUG (was glog FLAGS_v): ADEBUG is emitted when the
+// verbose level is at least 4.  Default 0, matching the old suppressed state.
+void SetVerboseLevel(int level);
+int GetVerboseLevel();
+
+// Full metadata of one log record.  `message` is the content including the
+// "[module]" prefix, without a trailing newline.  Sinks that only override
+// LogSink::Write() receive the content; sinks that need source location or
+// sub-second timing override LogSink::WriteRecord(const LogRecord&).
+struct LogRecord {
+  LogLevel level;
+  time_t timestamp;  // seconds since epoch
+  int32_t usec;      // microseconds within the second
+  uint32_t tid;      // thread id (gettid)
+  const char* file;  // source file basename
+  int line;          // source line
+  std::string message;
+};
+
+// Public sink interface.  Every CyberRT log record (message content carries
+// the "[module]" prefix) is delivered to an installed custom sink; the
+// default file backend is selected by SetFileLogEnabled.  Custom sinks are
+// invoked on the thread that produced the log message and receive the content
+// without a formatted header, so they are free to apply their own layout.
 class LogSink {
  public:
   virtual ~LogSink() = default;
-  virtual void Write(LogLevel level, time_t timestamp, const char* message,
-                     size_t message_len) = 0;
+  virtual void WriteRecord(const LogRecord& record) = 0;
   virtual void Flush() {}
 };
 
@@ -125,19 +144,32 @@ std::string FormatLogLine(LogLevel level, time_t timestamp, int32_t usec,
 // Built-in sinks.
 class ConsoleLogSink : public LogSink {
  public:
-  void Write(LogLevel level, time_t timestamp, const char* message,
-             size_t message_len) override;
+  void WriteRecord(const LogRecord& record) override;
 };
 
 class NullLogSink : public LogSink {
  public:
-  void Write(LogLevel level, time_t timestamp, const char* message,
-             size_t message_len) override;
+  void WriteRecord(const LogRecord& record) override;
 };
 
-class AsyncLogger;
-
 namespace internal {
+
+// Default backend interface.  Each logger backend (builtin / glog / spdlog)
+// is compiled as a separate source set selected by cmake/CyberRTLoggerBackend
+// .cmake and implements this interface plus CreateDefaultLogBackend().
+class LogBackend {
+ public:
+  virtual ~LogBackend() = default;
+  virtual void Start() = 0;
+  virtual void WriteRecord(const LogRecord& record) = 0;
+  virtual void Flush() = 0;
+  virtual void Stop() = 0;
+  // Optional logging thread (builtin backend only; used for thread naming).
+  virtual std::thread* LogThread() { return nullptr; }
+};
+
+// Provided by the selected logger backend (single definition per build).
+std::shared_ptr<LogBackend> CreateDefaultLogBackend(const char* binary_name);
 
 // Central dispatch point: LogMessage hands every record here; the registry
 // forwards it to the default file backend and/or the installed custom sink.
@@ -162,9 +194,9 @@ class LogSinkRegistry {
   void Flush();
   void Shutdown();
 
-  // File backend lifecycle (used by cyber/init.cc LoggingInit/StopLogger).
-  void SetFileLogger(std::shared_ptr<AsyncLogger> logger);
-  std::shared_ptr<AsyncLogger> GetFileLogger() const;
+  // Default backend lifecycle (used by cyber/init.cc LoggingInit/StopLogger).
+  void SetDefaultBackend(std::shared_ptr<LogBackend> backend);
+  std::shared_ptr<LogBackend> GetDefaultBackend() const;
 
   std::shared_ptr<LogSink> SetCustomSink(std::shared_ptr<LogSink> sink);
   std::shared_ptr<LogSink> GetCustomSink() const;
@@ -175,11 +207,14 @@ class LogSinkRegistry {
   std::shared_ptr<const std::string> GetLineFormatSnapshot() const;
   void SetSettings(const LoggerSettings& settings);
   void SetLineFormat(const std::string& format);
+  void SetVerboseLevel(int level);
+  int GetVerboseLevel() const;
 
  private:
-  std::shared_ptr<AsyncLogger> file_logger_;
+  std::shared_ptr<LogBackend> default_backend_;
   std::shared_ptr<LogSink> custom_sink_;
   std::atomic<bool> file_log_enabled_{true};
+  std::atomic<int> verbose_level_{0};
   std::shared_ptr<const std::string> line_format_;
   std::shared_ptr<const LoggerSettings> settings_;
 };

@@ -14,7 +14,7 @@
  * limitations under the License.
  *****************************************************************************/
 
-#include "cyber/logger/async_logger.h"
+#include "cyber/logger/backend/builtin/async_logger.h"
 
 #include <cstdlib>
 #include <string>
@@ -23,7 +23,7 @@
 
 #include "cyber/base/macros.h"
 #include "cyber/common/log.h"
-#include "cyber/logger/logger_util.h"
+#include "cyber/logger/backend/builtin/logger_util.h"
 
 namespace apollo {
 namespace cyber {

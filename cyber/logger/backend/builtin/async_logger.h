@@ -32,7 +32,7 @@
 #include <vector>
 
 #include "cyber/common/macros.h"
-#include "cyber/logger/log_file_object.h"
+#include "cyber/logger/backend/builtin/log_file_object.h"
 #include "cyber/logger/log_sink.h"
 
 namespace apollo {

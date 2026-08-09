@@ -1,0 +1,19 @@
+syntax = "proto2";
+
+package apollo.cyber.proto;
+
+// Logger backend configuration (read once at Init from cyber.pb.conf).
+// Absent fields keep the built-in defaults, which match the historical glog
+// defaults (log_dir empty = current working directory, min_log_level 0 =
+// INFO, max_log_size 1800 MB, log_buf_secs 30, logfile_mode 0644).
+message LoggerConf {
+  optional string log_dir = 1;
+  optional string log_link = 2;
+  optional int32 min_log_level = 3;
+  optional int32 max_log_size = 4;  // MB
+  optional int32 log_buf_secs = 5;
+  optional bool stop_logging_if_full_disk = 6;
+  optional int32 logfile_mode = 7;
+  // Verbose level backing ADEBUG (was glog FLAGS_v); >= 4 enables ADEBUG.
+  optional int32 verbose_level = 8;
+}

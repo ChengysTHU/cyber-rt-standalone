@@ -29,10 +29,9 @@ namespace {
 
 class CollectingSink : public apollo::cyber::logger::LogSink {
  public:
-  void Write(apollo::cyber::logger::LogLevel level, time_t timestamp,
-             const char* message, size_t message_len) override {
-    (void)timestamp;
-    received_.emplace_back(level, std::string(message, message_len));
+  void WriteRecord(
+      const apollo::cyber::logger::LogRecord& record) override {
+    received_.emplace_back(record.level, record.message);
   }
 
   const std::vector<

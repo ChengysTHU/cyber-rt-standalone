@@ -20,8 +20,6 @@
 #include <ctime>
 #include <utility>
 
-#include "cyber/logger/async_logger.h"
-
 namespace apollo {
 namespace cyber {
 namespace logger {
@@ -33,6 +31,14 @@ LoggerSettings GetLoggerSettings() {
 
 void SetLoggerSettings(const LoggerSettings& settings) {
   internal::LogSinkRegistry::Instance().SetSettings(settings);
+}
+
+void SetVerboseLevel(int level) {
+  internal::LogSinkRegistry::Instance().SetVerboseLevel(level);
+}
+
+int GetVerboseLevel() {
+  return internal::LogSinkRegistry::Instance().GetVerboseLevel();
 }
 
 std::shared_ptr<LogSink> SetLogSink(std::shared_ptr<LogSink> sink) {
@@ -137,20 +143,13 @@ std::string FormatLogLine(LogLevel level, time_t timestamp, int32_t usec,
   return out;
 }
 
-void ConsoleLogSink::Write(LogLevel level, time_t timestamp,
-                           const char* message, size_t message_len) {
-  (void)level;
-  (void)timestamp;
-  fwrite(message, 1, message_len, stdout);
+void ConsoleLogSink::WriteRecord(const LogRecord& record) {
+  fwrite(record.message.data(), 1, record.message.size(), stdout);
   fputc('\n', stdout);
 }
 
-void NullLogSink::Write(LogLevel level, time_t timestamp, const char* message,
-                        size_t message_len) {
-  (void)level;
-  (void)timestamp;
-  (void)message;
-  (void)message_len;
+void NullLogSink::WriteRecord(const LogRecord& record) {
+  (void)record;
 }
 
 namespace internal {
@@ -163,21 +162,34 @@ LogSinkRegistry& LogSinkRegistry::Instance() {
 void LogSinkRegistry::Write(LogLevel level, time_t timestamp, int32_t usec,
                             uint32_t tid, const char* file, int line,
                             std::string&& message) {
-  std::shared_ptr<AsyncLogger> file_logger = std::atomic_load(&file_logger_);
+  std::shared_ptr<LogBackend> backend = std::atomic_load(&default_backend_);
   std::shared_ptr<LogSink> custom_sink = std::atomic_load(&custom_sink_);
-  if (file_log_enabled_.load(std::memory_order_relaxed) && file_logger) {
-    file_logger->WriteRecord(level, timestamp, usec, tid, file, line, message);
-  }
+
+  LogRecord record;
+  record.level = level;
+  record.timestamp = timestamp;
+  record.usec = usec;
+  record.tid = tid;
+  record.file = file;
+  record.line = line;
+  record.message = std::move(message);
+
+  // Custom sink first: it must observe the record even when the default
+  // backend terminates the process on FATAL (e.g. the glog backend aborts
+  // inside glog before returning).
   if (custom_sink) {
-    custom_sink->Write(level, timestamp, message.data(), message.size());
+    custom_sink->WriteRecord(record);
+  }
+  if (file_log_enabled_.load(std::memory_order_relaxed) && backend) {
+    backend->WriteRecord(record);
   }
 }
 
 void LogSinkRegistry::Flush() {
-  std::shared_ptr<AsyncLogger> file_logger = std::atomic_load(&file_logger_);
+  std::shared_ptr<LogBackend> backend = std::atomic_load(&default_backend_);
   std::shared_ptr<LogSink> custom_sink = std::atomic_load(&custom_sink_);
-  if (file_log_enabled_.load(std::memory_order_relaxed) && file_logger) {
-    file_logger->Flush();
+  if (file_log_enabled_.load(std::memory_order_relaxed) && backend) {
+    backend->Flush();
   }
   if (custom_sink) {
     custom_sink->Flush();
@@ -185,20 +197,20 @@ void LogSinkRegistry::Flush() {
 }
 
 void LogSinkRegistry::Shutdown() {
-  std::shared_ptr<AsyncLogger> logger =
-      std::atomic_exchange(&file_logger_, std::shared_ptr<AsyncLogger>());
+  std::shared_ptr<LogBackend> backend =
+      std::atomic_exchange(&default_backend_, std::shared_ptr<LogBackend>());
   std::atomic_store(&custom_sink_, std::shared_ptr<LogSink>());
-  if (logger) {
-    logger->Stop();
+  if (backend) {
+    backend->Stop();
   }
 }
 
-void LogSinkRegistry::SetFileLogger(std::shared_ptr<AsyncLogger> logger) {
-  std::atomic_store(&file_logger_, std::move(logger));
+void LogSinkRegistry::SetDefaultBackend(std::shared_ptr<LogBackend> backend) {
+  std::atomic_store(&default_backend_, std::move(backend));
 }
 
-std::shared_ptr<AsyncLogger> LogSinkRegistry::GetFileLogger() const {
-  return std::atomic_load(&file_logger_);
+std::shared_ptr<LogBackend> LogSinkRegistry::GetDefaultBackend() const {
+  return std::atomic_load(&default_backend_);
 }
 
 std::shared_ptr<LogSink> LogSinkRegistry::SetCustomSink(
@@ -238,6 +250,14 @@ void LogSinkRegistry::SetSettings(const LoggerSettings& settings) {
 void LogSinkRegistry::SetLineFormat(const std::string& format) {
   std::atomic_store(&line_format_,
                     std::make_shared<const std::string>(format));
+}
+
+void LogSinkRegistry::SetVerboseLevel(int level) {
+  verbose_level_.store(level, std::memory_order_relaxed);
+}
+
+int LogSinkRegistry::GetVerboseLevel() const {
+  return verbose_level_.load(std::memory_order_relaxed);
 }
 
 }  // namespace internal
