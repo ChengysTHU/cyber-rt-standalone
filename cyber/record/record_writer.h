@@ -25,6 +25,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "cyber/common/export.h"
 #include "cyber/proto/record.pb.h"
 
 #include "cyber/common/log.h"
@@ -41,7 +42,7 @@ namespace record {
 /**
  * @brief The record writer.
  */
-class RecordWriter : public RecordBase {
+class CYBER_API RecordWriter : public RecordBase {
  public:
   using MessageNumberMap = std::unordered_map<std::string, uint64_t>;
   using MessageTypeMap = std::unordered_map<std::string, std::string>;

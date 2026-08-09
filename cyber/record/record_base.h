@@ -21,6 +21,7 @@
 #include <set>
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/proto/record.pb.h"
 
 namespace apollo {
@@ -32,7 +33,7 @@ static const std::string& kEmptyString = "";
 /**
  * @brief Base class for record reader and writer.
  */
-class RecordBase {
+class CYBER_API RecordBase {
  public:
   /**
    * @brief Destructor.

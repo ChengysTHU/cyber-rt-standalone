@@ -29,6 +29,7 @@
 #include "google/protobuf/message.h"
 #include "google/protobuf/text_format.h"
 
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 #include "cyber/record/file/record_file_base.h"
 #include "cyber/record/file/section.h"
@@ -42,7 +43,7 @@ using google::protobuf::io::CodedInputStream;
 using google::protobuf::io::FileInputStream;
 using google::protobuf::io::ZeroCopyInputStream;
 
-class RecordFileReader : public RecordFileBase {
+class CYBER_API RecordFileReader : public RecordFileBase {
  public:
   RecordFileReader() = default;
   virtual ~RecordFileReader();

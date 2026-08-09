@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/proto/record.pb.h"
 
 namespace apollo {
@@ -28,7 +29,7 @@ namespace record {
 
 const int HEADER_LENGTH = 2048;
 
-class RecordFileBase {
+class CYBER_API RecordFileBase {
  public:
   RecordFileBase() = default;
   virtual ~RecordFileBase() = default;

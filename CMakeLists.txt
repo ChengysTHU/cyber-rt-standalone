@@ -114,9 +114,10 @@ add_custom_command(
 file(GLOB_RECURSE CYBER_CORE_SOURCES CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/cyber/*.cc")
 # Backend sources are selected by the backend's own CMakeLists; exclude the
-# backend directories from the recursive glob to avoid double compilation.
+# backend and tools directories from the recursive glob to avoid double
+# compilation (tools are built as separate executables).
 list(FILTER CYBER_CORE_SOURCES EXCLUDE REGEX
-     ".*/cyber/transport/dds/backend/.*|.*/cyber/logger/backend/.*")
+     ".*/cyber/transport/dds/backend/.*|.*/cyber/logger/backend/.*|.*/cyber/tools/.*")
 # The DDS backend module hands in its source files and may also provide extra
 # sources (e.g. the build-time generated CycloneDDS idlc type support).
 # Extra sources are produced by build-time custom commands, so mark GENERATED.
@@ -308,12 +309,12 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cyberrt.pc"
 # ---------------------------------------------------------------------------
 # Tools
 #
-# Each tool lives in tools/<name>/ with its own CMakeLists.txt; new tools
-# (e.g. future imports from Apollo: cyber_recorder, cyber_monitor, ...) are
-# added there instead of growing the root file.
+# Each tool lives in cyber/tools/<name>/ with its own CMakeLists.txt
+# (mirrors the Apollo layout); new tools are added there instead of growing
+# the root file.
 # ---------------------------------------------------------------------------
 if(CYBERRT_BUILD_TOOLS)
-  add_subdirectory(tools)
+  add_subdirectory(cyber/tools)
 endif()
 
 # ---------------------------------------------------------------------------

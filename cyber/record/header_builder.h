@@ -18,6 +18,7 @@
 #define CYBER_RECORD_HEADER_BUILDER_H_
 
 #include "cyber/proto/record.pb.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
@@ -26,7 +27,7 @@ namespace record {
 /**
  * @brief The builder of record header.
  */
-class HeaderBuilder {
+class CYBER_API HeaderBuilder {
  public:
   /**
    * @brief Build a record header with customized max interval time (ns) and max

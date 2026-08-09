@@ -23,6 +23,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "cyber/common/export.h"
 #include "cyber/proto/record.pb.h"
 
 #include "cyber/record/file/record_file_reader.h"
@@ -36,7 +37,7 @@ namespace record {
 /**
  * @brief The record reader.
  */
-class RecordReader : public RecordBase {
+class CYBER_API RecordReader : public RecordBase {
  public:
   using FileReaderPtr = std::unique_ptr<RecordFileReader>;
   using ChannelInfoMap = std::unordered_map<std::string, proto::ChannelCache>;

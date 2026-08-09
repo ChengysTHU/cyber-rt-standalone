@@ -20,10 +20,12 @@
 #include <cstdint>
 #include <iostream>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 
-class Duration {
+class CYBER_API Duration {
  public:
   Duration() = default;
   explicit Duration(int64_t nanoseconds);

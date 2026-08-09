@@ -28,6 +28,7 @@
 #include <utility>
 #include <unistd.h>
 
+#include "cyber/common/export.h"
 #include "google/protobuf/io/zero_copy_stream_impl.h"
 #include "google/protobuf/message.h"
 #include "google/protobuf/text_format.h"
@@ -76,7 +77,7 @@ struct Chunk {
   std::unique_ptr<proto::ChunkBody> body_ = nullptr;
 };
 
-class RecordFileWriter : public RecordFileBase {
+class CYBER_API RecordFileWriter : public RecordFileBase {
  public:
   RecordFileWriter();
   virtual ~RecordFileWriter();

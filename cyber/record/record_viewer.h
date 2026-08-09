@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "cyber/common/export.h"
 #include "cyber/record/record_message.h"
 #include "cyber/record/record_reader.h"
 
@@ -35,7 +36,7 @@ namespace record {
 /**
  * @brief The record viewer.
  */
-class RecordViewer {
+class CYBER_API RecordViewer {
  public:
   using RecordReaderPtr = std::shared_ptr<RecordReader>;
 
