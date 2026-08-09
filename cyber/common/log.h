@@ -24,10 +24,8 @@
 #include <cstdarg>
 #include <string>
 
-#include "glog/logging.h"
-#include "glog/raw_logging.h"
-
 #include "cyber/binary.h"
+#include "cyber/logger/log_message.h"
 
 #define LEFT_BRACKET "["
 #define RIGHT_BRACKET "]"
@@ -36,8 +34,12 @@
 #define MODULE_NAME apollo::cyber::binary::GetName().c_str()
 #endif
 
-#define ADEBUG_MODULE(module) \
-  VLOG(4) << LEFT_BRACKET << module << RIGHT_BRACKET << "[DEBUG] "
+#define ADEBUG_MODULE(module)                                              \
+  if (::apollo::cyber::logger::VLogEnabled(4))                             \
+    ::apollo::cyber::logger::LogMessage(                                   \
+        ::apollo::cyber::logger::LogLevel::DEBUG, __FILE__, __LINE__)      \
+        .stream()                                                          \
+        << LEFT_BRACKET << module << RIGHT_BRACKET << "[DEBUG] "
 #define ADEBUG ADEBUG_MODULE(MODULE_NAME)
 #define AINFO ALOG_MODULE(MODULE_NAME, INFO)
 #define AWARN ALOG_MODULE(MODULE_NAME, WARN)
@@ -53,38 +55,65 @@
   ALOG_MODULE_STREAM(log_severity)(module)
 #endif
 
-#define ALOG_MODULE_STREAM_INFO(module)                         \
-  google::LogMessage(__FILE__, __LINE__, google::INFO).stream() \
+#define ALOG_MODULE_STREAM_INFO(module)                              \
+  ::apollo::cyber::logger::LogMessage(                               \
+      ::apollo::cyber::logger::LogLevel::INFO, __FILE__, __LINE__)   \
+      .stream()                                                      \
       << LEFT_BRACKET << module << RIGHT_BRACKET
 
-#define ALOG_MODULE_STREAM_WARN(module)                            \
-  google::LogMessage(__FILE__, __LINE__, google::WARNING).stream() \
+#define ALOG_MODULE_STREAM_WARN(module)                              \
+  ::apollo::cyber::logger::LogMessage(                               \
+      ::apollo::cyber::logger::LogLevel::WARN, __FILE__, __LINE__)   \
+      .stream()                                                      \
       << LEFT_BRACKET << module << RIGHT_BRACKET
 
-#define ALOG_MODULE_STREAM_ERROR(module)                         \
-  google::LogMessage(__FILE__, __LINE__, google::ERROR).stream() \
+#define ALOG_MODULE_STREAM_ERROR(module)                             \
+  ::apollo::cyber::logger::LogMessage(                               \
+      ::apollo::cyber::logger::LogLevel::ERROR, __FILE__, __LINE__)  \
+      .stream()                                                      \
       << LEFT_BRACKET << module << RIGHT_BRACKET
 
-#define ALOG_MODULE_STREAM_FATAL(module)                         \
-  google::LogMessage(__FILE__, __LINE__, google::FATAL).stream() \
+#define ALOG_MODULE_STREAM_FATAL(module)                             \
+  ::apollo::cyber::logger::LogMessage(                               \
+      ::apollo::cyber::logger::LogLevel::FATAL, __FILE__, __LINE__)  \
+      .stream()                                                      \
       << LEFT_BRACKET << module << RIGHT_BRACKET
 
 #define AINFO_IF(cond) ALOG_IF(INFO, cond, MODULE_NAME)
 #define AWARN_IF(cond) ALOG_IF(WARN, cond, MODULE_NAME)
 #define AERROR_IF(cond) ALOG_IF(ERROR, cond, MODULE_NAME)
 #define AFATAL_IF(cond) ALOG_IF(FATAL, cond, MODULE_NAME)
-#define ALOG_IF(severity, cond, module) \
-  !(cond) ? (void)0                     \
-          : google::LogMessageVoidify() & ALOG_MODULE(module, severity)
+#define ALOG_IF(severity, cond, module)                         \
+  static_cast<void>(0),                                         \
+      !(cond) ? (void)0                                         \
+              : ::apollo::cyber::logger::LogMessageVoidify() &  \
+                    ALOG_MODULE(module, severity)
 
-#define ACHECK(cond) CHECK(cond) << LEFT_BRACKET << MODULE_NAME << RIGHT_BRACKET
+// ACHECK is CyberRT's own CHECK: it expands to a FATAL stream carrying the
+// same "Check failed: <expr> [module]" prefix glog used (module after the
+// expression, matching the old `CHECK(cond) << "[" << module << "]"`).
+// The generic CHECK family (CHECK/CHECK_EQ/CHECK_NOTNULL) is reintroduced in
+// the final de-glog stage, once no translation unit includes glog headers.
+#define ACHECK(cond)                                             \
+  static_cast<void>(0),                                          \
+      (cond) ? (void)0                                           \
+             : ::apollo::cyber::logger::LogMessageVoidify() &    \
+                   ::apollo::cyber::logger::LogMessage(          \
+                       ::apollo::cyber::logger::LogLevel::FATAL, \
+                       __FILE__, __LINE__)                       \
+                       .stream()                                 \
+                   << "Check failed: " #cond " "                 \
+                   << LEFT_BRACKET << MODULE_NAME << RIGHT_BRACKET
 
-#define AINFO_EVERY(freq) \
-  LOG_EVERY_N(INFO, freq) << LEFT_BRACKET << MODULE_NAME << RIGHT_BRACKET
-#define AWARN_EVERY(freq) \
-  LOG_EVERY_N(WARNING, freq) << LEFT_BRACKET << MODULE_NAME << RIGHT_BRACKET
-#define AERROR_EVERY(freq) \
-  LOG_EVERY_N(ERROR, freq) << LEFT_BRACKET << MODULE_NAME << RIGHT_BRACKET
+#define CYBER_LOG_EVERY_N(severity, freq)                                   \
+  static ::apollo::cyber::logger::internal::EveryNCounter                   \
+      cyber_every_n_counter_##__LINE__(freq);                               \
+  if (cyber_every_n_counter_##__LINE__.ShouldLog())                         \
+    ALOG_MODULE(MODULE_NAME, severity)
+
+#define AINFO_EVERY(freq) CYBER_LOG_EVERY_N(INFO, freq)
+#define AWARN_EVERY(freq) CYBER_LOG_EVERY_N(WARN, freq)
+#define AERROR_EVERY(freq) CYBER_LOG_EVERY_N(ERROR, freq)
 
 #if !defined(RETURN_IF_NULL)
 #define RETURN_IF_NULL(ptr)          \

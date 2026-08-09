@@ -9,3 +9,9 @@ target_link_libraries(talker_proc PRIVATE cyber)
 
 add_executable(listener_proc listener_proc.cc)
 target_link_libraries(listener_proc PRIVATE cyber)
+
+add_executable(logger_test_demo logger_test_demo.cc)
+target_link_libraries(logger_test_demo PRIVATE cyber)
+
+add_executable(logger_check_fail_demo logger_check_fail_demo.cc)
+target_link_libraries(logger_check_fail_demo PRIVATE cyber)

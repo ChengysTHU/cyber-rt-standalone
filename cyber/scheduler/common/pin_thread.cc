@@ -16,6 +16,7 @@
 
 #include "cyber/scheduler/common/pin_thread.h"
 
+#include <cstring>
 #include <sched.h>
 #include <sys/resource.h>
 

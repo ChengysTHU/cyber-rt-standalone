@@ -32,6 +32,8 @@
 #include <string>
 #include <vector>
 
+#include "glog/logging.h"
+
 #include "cyber/common/global_data.h"
 
 namespace apollo {
