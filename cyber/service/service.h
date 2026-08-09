@@ -22,6 +22,7 @@
 #include <string>
 #include <utility>
 
+#include "cyber/common/thread.h"
 #include "cyber/common/types.h"
 #include "cyber/node/node_channel_impl.h"
 #include "cyber/scheduler/scheduler.h"
@@ -114,7 +115,7 @@ class Service : public ServiceBase {
   volatile bool inited_ = false;
   void Enqueue(std::function<void()>&& task);
   void Process();
-  std::thread thread_;
+  common::Thread thread_;
   std::mutex queue_mutex_;
   std::condition_variable condition_;
   std::list<std::function<void()>> tasks_;
@@ -197,7 +198,8 @@ bool Service<Request, Response>::Init() {
       },
       proto::OptionalMode::RTPS);
   inited_ = true;
-  thread_ = std::thread(&Service<Request, Response>::Process, this);
+  thread_ = common::Thread(CYBERRT_THREAD_STACK_SIZE,
+                           &Service<Request, Response>::Process, this);
   if (request_receiver_ == nullptr) {
     AERROR << " Create request sub failed." << request_channel_;
     response_transmitter_.reset();

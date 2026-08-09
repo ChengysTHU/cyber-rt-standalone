@@ -24,6 +24,7 @@
 #include <string>
 #include <thread>
 
+#include "cyber/common/thread.h"
 #include "cyber/scheduler/scheduler_factory.h"
 
 namespace apollo {
@@ -45,7 +46,7 @@ class SysMo {
   int sysmo_interval_ms_ = 100;
   std::condition_variable cv_;
   std::mutex lk_;
-  std::thread sysmo_;
+  common::Thread sysmo_;
 
   DECLARE_SINGLETON(SysMo);
 };

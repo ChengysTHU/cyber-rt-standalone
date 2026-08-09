@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "cyber/base/bounded_queue.h"
+#include "cyber/common/thread.h"
 
 namespace apollo {
 namespace cyber {
@@ -44,7 +45,7 @@ class ThreadPool {
   ~ThreadPool();
 
  private:
-  std::vector<std::thread> workers_;
+  std::vector<common::Thread> workers_;
   BoundedQueue<std::function<void()>> task_queue_;
   std::atomic_bool stop_;
 };
@@ -56,7 +57,7 @@ inline ThreadPool::ThreadPool(std::size_t threads, std::size_t max_task_num)
   }
   workers_.reserve(threads);
   for (size_t i = 0; i < threads; ++i) {
-    workers_.emplace_back([this] {
+    workers_.emplace_back(CYBERRT_THREAD_STACK_SIZE, [this] {
       while (!stop_) {
         std::function<void()> task;
         if (task_queue_.WaitDequeue(&task)) {
@@ -92,7 +93,7 @@ inline ThreadPool::~ThreadPool() {
     return;
   }
   task_queue_.BreakAllWait();
-  for (std::thread& worker : workers_) {
+  for (common::Thread& worker : workers_) {
     worker.join();
   }
 }

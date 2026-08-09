@@ -138,7 +138,8 @@ void PerfEventCache::Start() {
   of_.open(perf_file, std::ios::trunc);
   perf_file_ = perf_file;
   of_ << Time::Now().ToNanosecond() << std::endl;
-  io_thread_ = std::thread(&PerfEventCache::Run, this);
+  io_thread_ = common::Thread(CYBERRT_THREAD_STACK_SIZE,
+                              &PerfEventCache::Run, this);
 }
 
 }  // namespace event

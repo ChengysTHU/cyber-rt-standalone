@@ -23,6 +23,7 @@
 #include <thread>
 
 #include "cyber/common/log.h"
+#include "cyber/common/thread.h"
 #include "cyber/common/macros.h"
 #include "cyber/scheduler/scheduler_factory.h"
 #include "cyber/time/rate.h"
@@ -81,7 +82,7 @@ class TimingWheel {
   std::mutex current_work_wheel_index_mutex_;
   uint64_t current_assistant_wheel_index_ = 0;
   std::mutex current_assistant_wheel_index_mutex_;
-  std::thread tick_thread_;
+  common::Thread tick_thread_;
 
   DECLARE_SINGLETON(TimingWheel)
 };

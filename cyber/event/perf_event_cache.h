@@ -28,6 +28,7 @@
 #include "cyber/base/bounded_queue.h"
 #include "cyber/common/export.h"
 #include "cyber/common/macros.h"
+#include "cyber/common/thread.h"
 #include "cyber/event/perf_event.h"
 
 namespace apollo {
@@ -53,7 +54,7 @@ class CYBER_API PerfEventCache {
   void Start();
   void Run();
 
-  std::thread io_thread_;
+  common::Thread io_thread_;
   std::ofstream of_;
 
   bool enable_ = false;

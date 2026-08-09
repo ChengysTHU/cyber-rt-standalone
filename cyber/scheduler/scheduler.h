@@ -19,6 +19,8 @@
 
 #include <unistd.h>
 
+#include <pthread.h>
+
 #include <atomic>
 #include <map>
 #include <memory>
@@ -72,7 +74,7 @@ class CYBER_API Scheduler {
   virtual bool RemoveTask(const std::string& name) = 0;
 
   void ProcessLevelResourceControl();
-  void SetInnerThreadAttr(const std::string& name, std::thread* thr);
+  void SetInnerThreadAttr(const std::string& name, pthread_t thr);
 
   virtual bool DispatchTask(const std::shared_ptr<CRoutine>&) = 0;
   virtual bool NotifyProcessor(uint64_t crid) = 0;

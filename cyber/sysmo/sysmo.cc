@@ -29,7 +29,8 @@ void SysMo::Start() {
   auto sysmo_start = GetEnv("sysmo_start");
   if (sysmo_start != "" && std::stoi(sysmo_start)) {
     start_ = true;
-    sysmo_ = std::thread(&SysMo::Checker, this);
+    sysmo_ = common::Thread(CYBERRT_THREAD_STACK_SIZE,
+                            &SysMo::Checker, this);
   }
 }
 

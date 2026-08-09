@@ -142,9 +142,9 @@ bool Init(const char* binary_name, const std::string& dag_info) {
 
   InitLogger(binary_name);
   scheduler::Instance();
-  if (default_backend != nullptr && default_backend->LogThread() != nullptr) {
+  if (default_backend != nullptr && default_backend->LogThread() != 0) {
     scheduler::Instance()->SetInnerThreadAttr(
-        "async_log", const_cast<std::thread*>(default_backend->LogThread()));
+        "async_log", default_backend->LogThread());
   }
   SysMo::Instance();
   std::signal(SIGINT, OnShutdown);

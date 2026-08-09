@@ -25,6 +25,8 @@ option(CYBERRT_USE_REAL_BVAR
        "Link real brpc bvar instead of the no-op shim (requires external bvar)" OFF)
 set(CYBERRT_DEFAULT_WORK_ROOT "" CACHE STRING
     "Compile-time fallback work root, e.g. /opt/cyberrt/cyber. Empty uses dladdr discovery from libcyber.so.")
+set(CYBERRT_THREAD_STACK_SIZE "8388608" CACHE STRING
+    "Default worker thread stack size in bytes (musl's default is only 128 KiB)")
 
 # ---------------------------------------------------------------------------
 # Dependencies
@@ -45,13 +47,44 @@ if(NOT Protobuf_PROTOC_EXECUTABLE)
           "(Ubuntu: sudo apt-get install -y protobuf-compiler).")
 endif()
 
-find_package(Protobuf REQUIRED)
+# Prefer the protobuf CONFIG package: on protobuf >= 24 (e.g. Alpine) it
+# propagates the absl dependencies that newer protobuf headers reference;
+# the FindProtobuf module (used on Ubuntu, which ships no config) does not.
+find_package(Protobuf CONFIG QUIET)
+if(NOT Protobuf_FOUND AND NOT protobuf_FOUND)
+  find_package(Protobuf REQUIRED)
+endif()
+
 find_package(gflags REQUIRED)
-find_package(nlohmann_json REQUIRED)
-find_package(TinyXML2 REQUIRED)
 
 find_library(UUID_LIBRARY NAMES uuid REQUIRED)
 find_path(UUID_INCLUDE_DIR NAMES uuid/uuid.h REQUIRED)
+
+# nlohmann_json: header-only; some distros (e.g. Alpine) ship no CMake config.
+find_package(nlohmann_json QUIET)
+if(nlohmann_json_FOUND)
+  set(CYBERRT_NLOHMANN_JSON_TARGET nlohmann_json::nlohmann_json)
+else()
+  find_path(NLOHMANN_JSON_INCLUDE_DIR NAMES nlohmann/json.hpp REQUIRED)
+  add_library(cyberrt_nlohmann_json INTERFACE)
+  target_include_directories(cyberrt_nlohmann_json INTERFACE
+    "${NLOHMANN_JSON_INCLUDE_DIR}")
+  set(CYBERRT_NLOHMANN_JSON_TARGET cyberrt_nlohmann_json)
+endif()
+
+# TinyXML2: CMake config on Ubuntu, plain library on Alpine.
+find_package(TinyXML2 QUIET)
+if(TinyXML2_FOUND)
+  set(CYBERRT_TINYXML2_TARGET tinyxml2::tinyxml2)
+else()
+  find_library(TINYXML2_LIBRARY NAMES tinyxml2 REQUIRED)
+  find_path(TINYXML2_INCLUDE_DIR NAMES tinyxml2.h REQUIRED)
+  add_library(cyberrt_tinyxml2 UNKNOWN IMPORTED)
+  set_target_properties(cyberrt_tinyxml2 PROPERTIES
+    IMPORTED_LOCATION "${TINYXML2_LIBRARY}"
+    INTERFACE_INCLUDE_DIRECTORIES "${TINYXML2_INCLUDE_DIR}")
+  set(CYBERRT_TINYXML2_TARGET cyberrt_tinyxml2)
+endif()
 
 # gflags target name differs across distros (gflags::gflags upstream,
 # gflags::gflags_shared on Ubuntu); pick whatever the package provides.
@@ -179,6 +212,8 @@ if(CYBERRT_DEFAULT_WORK_ROOT)
   target_compile_definitions(cyber PRIVATE
     CYBERRT_DEFAULT_WORK_ROOT="${CYBERRT_DEFAULT_WORK_ROOT}")
 endif()
+target_compile_definitions(cyber PRIVATE
+  CYBERRT_THREAD_STACK_SIZE=${CYBERRT_THREAD_STACK_SIZE})
 
 target_compile_options(cyber PRIVATE
   -faligned-new
@@ -192,8 +227,8 @@ target_link_libraries(cyber PUBLIC
 # of consumers that link libcyber.so.
 target_link_libraries(cyber PRIVATE
   ${CYBERRT_GFLAGS_TARGET}
-  nlohmann_json::nlohmann_json
-  tinyxml2::tinyxml2
+  ${CYBERRT_NLOHMANN_JSON_TARGET}
+  ${CYBERRT_TINYXML2_TARGET}
   cyberrt_logger::backend
   cyberrt_dds::backend
   ${UUID_LIBRARY}

@@ -151,8 +151,10 @@ bool Poller::Init() {
   ctrl_params_[ctrl_param.fd] = ctrl_param;
 
   is_shutdown_.store(false);
-  thread_ = std::thread(&Poller::ThreadFunc, this);
-  scheduler::Instance()->SetInnerThreadAttr("io_poller", &thread_);
+  thread_ = common::Thread(CYBERRT_THREAD_STACK_SIZE,
+                           &Poller::ThreadFunc, this);
+  scheduler::Instance()->SetInnerThreadAttr("io_poller",
+                                            thread_.native_handle());
   return true;
 }
 

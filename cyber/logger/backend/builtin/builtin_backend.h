@@ -45,7 +45,7 @@ class BuiltinLogBackend : public LogBackend {
 
   void Stop() override { logger_->Stop(); }
 
-  std::thread* LogThread() override { return logger_->LogThread(); }
+  pthread_t LogThread() override { return logger_->LogThread(); }
 
  private:
   std::unique_ptr<AsyncLogger> logger_;

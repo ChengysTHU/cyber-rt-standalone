@@ -30,3 +30,6 @@ target_link_libraries(msg_talker_proc PRIVATE cyber example_msgs)
 
 add_executable(msg_listener_proc msg_listener_proc.cc)
 target_link_libraries(msg_listener_proc PRIVATE cyber example_msgs)
+
+add_executable(coroutine_demo coroutine_demo.cc)
+target_link_libraries(coroutine_demo PRIVATE cyber)

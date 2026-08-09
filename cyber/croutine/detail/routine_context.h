@@ -39,14 +39,27 @@ constexpr size_t REGISTERS_SIZE = 56;
 #endif
 
 typedef void (*func)(void*);
-struct RoutineContext {
-  char stack[STACK_SIZE];
+
+// Coroutine context with an mmap'd stack and a PROT_NONE guard page below
+// the usable region: the stack grows down from Stack() + STACK_SIZE, so an
+// overflow hits the guard page (immediate SIGSEGV) instead of silently
+// corrupting the heap.  16-byte alignment keeps the ABI's stack alignment
+// invariant on entry (x86_64: rsp == 8 mod 16; aarch64: sp 16-aligned).
+class RoutineContext {
+ public:
+  RoutineContext();
+  ~RoutineContext();
+
+  char* Stack() const { return stack_; }
+
+  // Saved stack pointer of this context (register save area).
   char* sp = nullptr;
-#if defined __aarch64__
+
+ private:
+  char* stack_ = nullptr;      // start of the usable stack region
+  void* map_base_ = nullptr;   // mmap base (includes the guard page)
+  size_t map_size_ = 0;
 } __attribute__((aligned(16)));
-#else
-};
-#endif
 
 void MakeContext(const func& f1, const void* arg, RoutineContext* ctx);
 

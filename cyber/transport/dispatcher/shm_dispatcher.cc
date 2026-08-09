@@ -220,8 +220,10 @@ void ShmDispatcher::ThreadFunc() {
 bool ShmDispatcher::Init() {
   host_id_ = common::Hash(GlobalData::Instance()->HostIp());
   notifier_ = NotifierFactory::CreateNotifier();
-  thread_ = std::thread(&ShmDispatcher::ThreadFunc, this);
-  scheduler::Instance()->SetInnerThreadAttr("shm_disp", &thread_);
+  thread_ = common::Thread(CYBERRT_THREAD_STACK_SIZE,
+                           &ShmDispatcher::ThreadFunc, this);
+  scheduler::Instance()->SetInnerThreadAttr("shm_disp",
+                                            thread_.native_handle());
   // statistics::Statistics::Instance()->CreateSpan("protobuf_parse_time");
   return true;
 }

@@ -28,8 +28,10 @@ void TimingWheel::Start() {
   if (!running_) {
     ADEBUG << "TimeWheel start ok";
     running_ = true;
-    tick_thread_ = std::thread([this]() { this->TickFunc(); });
-    scheduler::Instance()->SetInnerThreadAttr("timer", &tick_thread_);
+    tick_thread_ = common::Thread(CYBERRT_THREAD_STACK_SIZE,
+                                  [this]() { this->TickFunc(); });
+    scheduler::Instance()->SetInnerThreadAttr("timer",
+                                              tick_thread_.native_handle());
   }
 }
 

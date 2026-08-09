@@ -27,6 +27,7 @@
 #include "cyber/common/global_data.h"
 #include "cyber/common/log.h"
 #include "cyber/common/macros.h"
+#include "cyber/common/thread.h"
 #include "cyber/message/arena_message_wrapper.h"
 #include "cyber/message/message_traits.h"
 #include "cyber/common/export.h"
@@ -93,7 +94,7 @@ class CYBER_API ShmDispatcher : public Dispatcher {
   std::unordered_map<uint64_t, uint32_t> arena_previous_indexes_;
   AtomicHashMap<uint64_t, ListenerHandlerBasePtr> arena_msg_listeners_;
   AtomicRWLock segments_lock_;
-  std::thread thread_;
+  common::Thread thread_;
   NotifierPtr notifier_;
 
   DECLARE_SINGLETON(ShmDispatcher)

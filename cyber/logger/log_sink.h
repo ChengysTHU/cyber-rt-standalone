@@ -24,6 +24,8 @@
 #include <string>
 #include <thread>
 
+#include <pthread.h>
+
 #include "cyber/common/export.h"
 
 namespace apollo {
@@ -168,7 +170,7 @@ class LogBackend {
   virtual void Flush() = 0;
   virtual void Stop() = 0;
   // Optional logging thread (builtin backend only; used for thread naming).
-  virtual std::thread* LogThread() { return nullptr; }
+  virtual pthread_t LogThread() { return 0; }
 };
 
 // Provided by the selected logger backend (single definition per build).

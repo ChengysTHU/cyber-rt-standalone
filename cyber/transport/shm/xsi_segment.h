@@ -17,6 +17,8 @@
 #ifndef CYBER_TRANSPORT_SHM_XSI_SEGMENT_H_
 #define CYBER_TRANSPORT_SHM_XSI_SEGMENT_H_
 
+#include <sys/ipc.h>  // key_t (glibc pulls it via sys/types.h; musl does not)
+
 #include "cyber/transport/shm/segment.h"
 
 namespace apollo {

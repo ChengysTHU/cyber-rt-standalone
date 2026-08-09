@@ -27,6 +27,7 @@
 
 #include "cyber/base/atomic_rw_lock.h"
 #include "cyber/common/macros.h"
+#include "cyber/common/thread.h"
 #include "cyber/io/poll_data.h"
 
 namespace apollo {
@@ -56,7 +57,7 @@ class Poller {
   void Notify();
 
   int epoll_fd_ = -1;
-  std::thread thread_;
+  common::Thread thread_;
   std::atomic<bool> is_shutdown_ = {true};
 
   int pipe_fd_[2] = {-1, -1};

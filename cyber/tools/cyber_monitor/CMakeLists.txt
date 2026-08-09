@@ -16,6 +16,10 @@ add_executable(cyber_monitor
 
 target_link_libraries(cyber_monitor PRIVATE
   cyber
+  # general_message.cc calls protobuf reflection/util directly; on newer
+  # protobuf (24+, Alpine) these pull absl symbols that must be on the link
+  # line (they are not satisfied transitively through libcyber).
+  protobuf::libprotobuf
   ${CURSES_LIBRARIES})
 
 target_include_directories(cyber_monitor PRIVATE

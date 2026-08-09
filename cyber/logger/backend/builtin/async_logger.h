@@ -88,7 +88,7 @@ class AsyncLogger {
    *
    * @return the pointer of log thread
    */
-  std::thread* LogThread() { return &log_thread_; }
+  pthread_t LogThread() { return log_thread_.native_handle(); }
 
  private:
   struct Msg {

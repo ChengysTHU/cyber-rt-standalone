@@ -50,7 +50,7 @@ void ParseCpuset(const std::string& str, std::vector<int>* cpuset) {
   }
 }
 
-void SetSchedAffinity(std::thread* thread, const std::vector<int>& cpus,
+void SetSchedAffinity(pthread_t thread, const std::vector<int>& cpus,
                       const std::string& affinity, int cpu_id) {
   cpu_set_t set;
   CPU_ZERO(&set);
@@ -60,20 +60,20 @@ void SetSchedAffinity(std::thread* thread, const std::vector<int>& cpus,
       for (const auto cpu : cpus) {
         CPU_SET(cpu, &set);
       }
-      pthread_setaffinity_np(thread->native_handle(), sizeof(set), &set);
-      AINFO << "thread " << thread->get_id() << " set range affinity";
+      pthread_setaffinity_np(thread, sizeof(set), &set);
+      AINFO << "thread " << thread << " set range affinity";
     } else if (!affinity.compare("1to1")) {
       if (cpu_id == -1 || (uint32_t)cpu_id >= cpus.size()) {
         return;
       }
       CPU_SET(cpus[cpu_id], &set);
-      pthread_setaffinity_np(thread->native_handle(), sizeof(set), &set);
-      AINFO << "thread " << thread->get_id() << " set 1to1 affinity";
+      pthread_setaffinity_np(thread, sizeof(set), &set);
+      AINFO << "thread " << thread << " set 1to1 affinity";
     }
   }
 }
 
-void SetSchedPolicy(std::thread* thread, std::string spolicy,
+void SetSchedPolicy(pthread_t thread, std::string spolicy,
                     int sched_priority, pid_t tid) {
   struct sched_param sp;
   int policy;
@@ -83,11 +83,11 @@ void SetSchedPolicy(std::thread* thread, std::string spolicy,
 
   if (!spolicy.compare("SCHED_FIFO")) {
     policy = SCHED_FIFO;
-    pthread_setschedparam(thread->native_handle(), policy, &sp);
+    pthread_setschedparam(thread, policy, &sp);
     AINFO << "thread " << tid << " set sched_policy: " << spolicy;
   } else if (!spolicy.compare("SCHED_RR")) {
     policy = SCHED_RR;
-    pthread_setschedparam(thread->native_handle(), policy, &sp);
+    pthread_setschedparam(thread, policy, &sp);
     AINFO << "thread " << tid << " set sched_policy: " << spolicy;
   } else if (!spolicy.compare("SCHED_OTHER")) {
     setpriority(PRIO_PROCESS, tid, sched_priority);
