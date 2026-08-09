@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.16)
 
 project(cyberrt VERSION 1.0.0 LANGUAGES C CXX ASM)
 
+include(GNUInstallDirs)
+
 # ---------------------------------------------------------------------------
 # CyberRT standalone build
 # Extracted from Apollo (v11.0.0) cyber/, converted from Bazel to CMake.
@@ -30,6 +32,16 @@ find_package(TinyXML2 REQUIRED)
 
 find_library(UUID_LIBRARY NAMES uuid REQUIRED)
 find_path(UUID_INCLUDE_DIR NAMES uuid/uuid.h REQUIRED)
+
+# gflags target name differs across distros (gflags::gflags upstream,
+# gflags::gflags_shared on Ubuntu); pick whatever the package provides.
+if(TARGET gflags::gflags)
+  set(CYBERRT_GFLAGS_TARGET gflags::gflags)
+elseif(TARGET gflags::gflags_shared)
+  set(CYBERRT_GFLAGS_TARGET gflags::gflags_shared)
+else()
+  set(CYBERRT_GFLAGS_TARGET gflags)
+endif()
 
 # ---------------------------------------------------------------------------
 # DDS backend selection
@@ -114,8 +126,9 @@ endif()
 add_library(cyber_proto SHARED ${GENERATED_PROTO_SOURCES})
 
 target_include_directories(cyber_proto PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${GENERATED_DIR}")
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+  $<BUILD_INTERFACE:${GENERATED_DIR}>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 target_link_libraries(cyber_proto PUBLIC
   protobuf::libprotobuf
@@ -123,13 +136,17 @@ target_link_libraries(cyber_proto PUBLIC
 
 set_target_properties(cyber_proto PROPERTIES
   VERSION ${PROJECT_VERSION}
-  SOVERSION ${PROJECT_VERSION_MAJOR})
+  SOVERSION ${PROJECT_VERSION_MAJOR}
+  EXPORT_NAME proto)
 
 add_library(cyber SHARED ${CYBER_CORE_SOURCES})
 
 target_include_directories(cyber PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${GENERATED_DIR}"
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+  $<BUILD_INTERFACE:${GENERATED_DIR}>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
+target_include_directories(cyber PRIVATE
   "${UUID_INCLUDE_DIR}")
 
 if(CYBERRT_USE_REAL_BVAR)
@@ -142,8 +159,13 @@ target_compile_options(cyber PRIVATE
   -Wno-deprecated-declarations)
 
 target_link_libraries(cyber PUBLIC
-  cyber_proto
-  ${GFLAGS_TARGET}
+  cyber_proto)
+
+# Everything except protobuf (via cyber_proto) is private to libcyber:
+# it is an implementation detail and must not leak into the link interface
+# of consumers that link libcyber.so.
+target_link_libraries(cyber PRIVATE
+  ${CYBERRT_GFLAGS_TARGET}
   nlohmann_json::nlohmann_json
   tinyxml2::tinyxml2
   cyberrt_logger::backend
@@ -156,8 +178,108 @@ target_link_libraries(cyber PUBLIC
 set_target_properties(cyber PROPERTIES
   VERSION ${PROJECT_VERSION}
   SOVERSION ${PROJECT_VERSION_MAJOR}
+  EXPORT_NAME cyberrt
   BUILD_RPATH "${CYBERRT_DDS_BUILD_RPATH}"
   INSTALL_RPATH "${CYBERRT_DDS_INSTALL_RPATH}")
+
+# ---------------------------------------------------------------------------
+# Install / packaging
+#
+# Public surface installed for consumers:
+#   - libcyber.so / libcyber_proto.so (+ SOVERSION symlinks)
+#   - cyber/**/*.h (backend implementation headers excluded)
+#   - generated cyber/proto/*.pb.h
+#   - CMake package (cyberrtConfig.cmake + cyberrtTargets.cmake) and
+#     pkg-config file (cyberrt.pc)
+#
+# Private dependencies (glog/spdlog/dds/uuid/tinyxml2/nlohmann_json) are not
+# part of the exported link interface: binary consumers never get dragged
+# into them.  pkg-config carries them only in Requires.private/Libs.private
+# for static-linking completeness.
+# ---------------------------------------------------------------------------
+include(CMakePackageConfigHelpers)
+
+install(TARGETS cyber cyber_proto
+        EXPORT cyberrtTargets
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/cyber/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cyber"
+        FILES_MATCHING PATTERN "*.h"
+        PATTERN "backend" EXCLUDE)
+
+install(FILES ${GENERATED_PROTO_HEADERS}
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cyber/proto")
+
+# Vendored Fast-RTPS 1.x runtime libraries (fastrtps1 backend only): libcyber
+# loads them via its INSTALL_RPATH ($ORIGIN/../third_party/fastrtps/<arch>/lib).
+if(CYBERRT_DDS_BACKEND STREQUAL "fastrtps1")
+  file(GLOB _cyberrt_fastrtps_install_libs
+       "${CYBERRT_DDS_VENDORED_LIB_DIR}/libfastrtps.so*"
+       "${CYBERRT_DDS_VENDORED_LIB_DIR}/libfastcdr.so*")
+  install(FILES ${_cyberrt_fastrtps_install_libs}
+          DESTINATION "third_party/fastrtps/${CYBERRT_DDS_VENDORED_ARCH}/lib")
+endif()
+
+# CMake package: find_package(cyberrt)
+set(CYBERRT_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/cyberrt")
+
+configure_package_config_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cyberrtConfig.cmake.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/cyberrtConfig.cmake"
+  INSTALL_DESTINATION "${CYBERRT_INSTALL_CMAKEDIR}")
+
+write_basic_package_version_file(
+  "${CMAKE_CURRENT_BINARY_DIR}/cyberrtConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion)
+
+install(EXPORT cyberrtTargets
+        FILE cyberrtTargets.cmake
+        NAMESPACE cyberrt::
+        DESTINATION "${CYBERRT_INSTALL_CMAKEDIR}")
+
+install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/cyberrtConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/cyberrtConfigVersion.cmake"
+        DESTINATION "${CYBERRT_INSTALL_CMAKEDIR}")
+
+# pkg-config: pkg-config --cflags --libs cyberrt
+#
+# Public requirement is protobuf only (through cyber_proto).  Private
+# dependencies are injected per selected backend below and only appear in
+# Requires.private / Libs.private.
+set(CYBERRT_PC_PRIVATE_REQUIRES "tinyxml2;uuid;nlohmann_json")
+set(CYBERRT_PC_PRIVATE_LIBS "-pthread")
+
+if(CYBERRT_LOGGER_BACKEND STREQUAL "glog")
+  list(APPEND CYBERRT_PC_PRIVATE_REQUIRES "libglog")
+elseif(CYBERRT_LOGGER_BACKEND STREQUAL "spdlog")
+  list(APPEND CYBERRT_PC_PRIVATE_REQUIRES "spdlog")
+endif()
+
+if(CYBERRT_DDS_BACKEND STREQUAL "fastrtps1")
+  list(APPEND CYBERRT_PC_PRIVATE_LIBS
+       "-L\${prefix}/third_party/fastrtps/${CYBERRT_DDS_VENDORED_ARCH}/lib"
+       "-lfastrtps"
+       "-lfastcdr")
+elseif(CYBERRT_DDS_BACKEND STREQUAL "fastdds2")
+  list(APPEND CYBERRT_PC_PRIVATE_LIBS "-lfastrtps" "-lfastcdr")
+elseif(CYBERRT_DDS_BACKEND STREQUAL "cyclonedds")
+  list(APPEND CYBERRT_PC_PRIVATE_LIBS "-lddsc")
+endif()
+
+string(JOIN " " CYBERRT_PC_PRIVATE_REQUIRES ${CYBERRT_PC_PRIVATE_REQUIRES})
+string(JOIN " " CYBERRT_PC_PRIVATE_LIBS ${CYBERRT_PC_PRIVATE_LIBS})
+
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cyberrt.pc.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/cyberrt.pc"
+  @ONLY)
+
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cyberrt.pc"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 
 # ---------------------------------------------------------------------------
 # Examples

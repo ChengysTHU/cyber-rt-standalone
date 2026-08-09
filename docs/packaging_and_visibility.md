@@ -20,7 +20,9 @@
   - **protobuf**：38 个公开头引用 `.pb.h`/`google/protobuf/*`（含 libprotoc 的
     `compiler/parser.h`）→ 必须 PUBLIC；
   - **gflags**：仅 `cyber/component/component_base.h:25` 一行残留
-    `#include "gflags/gflags.h"`，无任何符号使用 → 删掉后 gflags 可转 PRIVATE；
+    `#include "gflags/gflags.h"`，实际在 `LoadConfigFiles` 内联函数中调用
+    `google::SetCommandLineOption` → 已抽到 `component_base.cc` 的
+    `detail::SetFlagFileOption`，gflags 转 PRIVATE；
   - **bvar**：原 `statistics.h`/`transmitter.h` 直接引用 bvar 类型；已改为
     不透明句柄（`statistics::VarHandle`），bvar 完全收进 `statistics.cc`
     （fake 桩或 real bvar 均不再暴露到公开头）；
@@ -58,8 +60,7 @@
 
 - `install(TARGETS cyber EXPORT cyberrtTargets ...)`；
 - 头安装：`cyber/**/*.h`（排除 `backend/`）→ `include/cyber/`；生成的
-  `cyber/proto/*.pb.h` → `include/cyber/proto/`；bvar 桩 →
-  `include/third_party/var/`；
+  `cyber/proto/*.pb.h` → `include/cyber/proto/`（bvar 已内部化，无需分发桩头）；
 - `install(EXPORT cyberrtTargets NAMESPACE cyberrt:: DESTINATION lib/cmake/cyberrt)`；
 - `configure_package_config_file` 生成 `cyberrtConfig.cmake`：
   - `find_dependency(Protobuf)`（gflags 若保留公开则加）；

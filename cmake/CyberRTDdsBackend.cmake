@@ -59,6 +59,10 @@ function(cyberrt_select_dds_backend)
       "${CYBERRT_DDS_BUILD_RPATH}" PARENT_SCOPE)
   set(CYBERRT_DDS_INSTALL_RPATH
       "${CYBERRT_DDS_INSTALL_RPATH}" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_LIB_DIR
+      "${CYBERRT_DDS_VENDORED_LIB_DIR}" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_ARCH
+      "${CYBERRT_DDS_VENDORED_ARCH}" PARENT_SCOPE)
 endfunction()
 
 # ---------------------------------------------------------------------------
@@ -112,6 +116,8 @@ function(cyberrt_select_dds_fastrtps1)
   set(CYBERRT_DDS_BUILD_RPATH "${_prefix}/lib" PARENT_SCOPE)
   set(CYBERRT_DDS_INSTALL_RPATH
       "$ORIGIN/../third_party/fastrtps/${_arch}/lib" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_LIB_DIR "${_prefix}/lib" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_ARCH "${_arch}" PARENT_SCOPE)
 endfunction()
 
 # ---------------------------------------------------------------------------
@@ -140,6 +146,8 @@ function(cyberrt_select_dds_fastdds2)
   set(CYBERRT_DDS_BACKEND_EXTRA_SOURCES "" PARENT_SCOPE)
   set(CYBERRT_DDS_BUILD_RPATH "" PARENT_SCOPE)
   set(CYBERRT_DDS_INSTALL_RPATH "" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_LIB_DIR "" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_ARCH "" PARENT_SCOPE)
 endfunction()
 
 # ---------------------------------------------------------------------------
@@ -207,4 +215,6 @@ function(cyberrt_select_dds_cyclonedds)
       "${_gen}/underlay_message.c" PARENT_SCOPE)
   set(CYBERRT_DDS_BUILD_RPATH "" PARENT_SCOPE)
   set(CYBERRT_DDS_INSTALL_RPATH "" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_LIB_DIR "" PARENT_SCOPE)
+  set(CYBERRT_DDS_VENDORED_ARCH "" PARENT_SCOPE)
 endfunction()

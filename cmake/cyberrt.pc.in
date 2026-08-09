@@ -1,0 +1,13 @@
+prefix=${pcfiledir}/../..
+exec_prefix=${prefix}
+libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: cyberrt
+Description: Apollo CyberRT middleware extracted from Apollo, CMake/C++17 build
+Version: @PROJECT_VERSION@
+Requires: protobuf
+Requires.private: @CYBERRT_PC_PRIVATE_REQUIRES@
+Libs: -L${libdir} -lcyber_proto -lcyber
+Libs.private: @CYBERRT_PC_PRIVATE_LIBS@
+Cflags: -I${includedir}

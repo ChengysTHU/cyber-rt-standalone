@@ -22,7 +22,6 @@
 #include <string>
 #include <vector>
 
-#include "gflags/gflags.h"
 
 #include "cyber/proto/component_conf.pb.h"
 
@@ -37,6 +36,15 @@ namespace cyber {
 
 using apollo::cyber::proto::ComponentConfig;
 using apollo::cyber::proto::TimerComponentConfig;
+
+namespace detail {
+
+// Defined in component_base.cc.  Wraps the gflags flagfile handling so that
+// the public header does not need gflags: it stays a private dependency of
+// libcyber.  (gflags is still linked by init.cc and this translation unit.)
+void SetFlagFileOption(const std::string& flag_file_path);
+
+}  // namespace detail
 
 class ComponentBase : public std::enable_shared_from_this<ComponentBase> {
  public:
@@ -88,7 +96,7 @@ class ComponentBase : public std::enable_shared_from_this<ComponentBase> {
       } else {
         AINFO << "use flag file: " << flag_file_path;
       }
-      google::SetCommandLineOption("flagfile", flag_file_path.c_str());
+      detail::SetFlagFileOption(flag_file_path);
     }
   }
 
@@ -111,7 +119,7 @@ class ComponentBase : public std::enable_shared_from_this<ComponentBase> {
       } else {
         AINFO << "use flag file: " << flag_file_path;
       }
-      google::SetCommandLineOption("flagfile", flag_file_path.c_str());
+      detail::SetFlagFileOption(flag_file_path);
     }
   }
 
