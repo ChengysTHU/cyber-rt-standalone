@@ -106,6 +106,14 @@ include 路径不变（`include/cyber/proto/`）。
 
 ## 5. 方案 C：core 默认隐藏符号
 
+> **已解除（2026-08）：** libcyber 不再启用 `-fvisibility=hidden`，恢复默认
+> 可见性。原因：CyberRT 公开头模板化程度高，Reader/Writer/Transmitter/Blocker
+> 等模板体直接引用 transport/scheduler/service_discovery/record 等内部机制，
+> 隐藏符号后每个新消费方（工具/插件/自定义消息路径）都会暴露新的漏标符号，
+> 需要逐个补 `CYBER_API`；从 Apollo 引回 cyber_monitor/cyber_recorder 后该
+> 成本进一步上升。`CYBER_API` 标注与 `cyber/common/export.h` 保留（默认可见
+> 下为空操作），将来若做模板体 pimpl/委托改造，可一行重新启用。
+
 - 全局 `-fvisibility=hidden -fvisibility-inlines-hidden`；
 - 新增 `cyber/common/export.h`：`CYBER_API`（`__attribute__((visibility("default")))`，
   留 Windows 分支占位）；

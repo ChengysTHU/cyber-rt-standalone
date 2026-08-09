@@ -174,13 +174,7 @@ endif()
 
 target_compile_options(cyber PRIVATE
   -faligned-new
-  -Wno-deprecated-declarations
-  # Core library hides all symbols by default; the public API surface is
-  # re-exposed explicitly with CYBER_API (cyber/common/export.h).  Templates
-  # and inline functions are instantiated in the consumer's own TU, so
-  # hiding them here only affects libcyber's own emission.
-  -fvisibility=hidden
-  -fvisibility-inlines-hidden)
+  -Wno-deprecated-declarations)
 
 target_link_libraries(cyber PUBLIC
   cyber_proto)
