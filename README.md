@@ -8,23 +8,21 @@
 ```
 cyberrt/
 ├── CMakeLists.txt                 # 根构建脚本
+├── cmake/
+│   ├── CyberRTDdsBackend.cmake    # DDS 后端查找/选定逻辑（统一收口）
+│   └── underlay_message.idl       # CycloneDDS underlay 消息 IDL（idlc 输入）
 ├── cyber/                         # CyberRT 核心源码（提取自 apollo/cyber）
 │   ├── base common scheduler croutine task time timer
 │   ├── transport node message service service_discovery
 │   ├── data blocker component parameter record io logger
 │   ├── event profiler statistics sysmo class_loader plugin_manager
 │   ├── proto/                     # *.proto（构建时用 protoc 生成）
+│   ├── transport/dds/backend/cyclonedds/  # CycloneDDS 后端实现
 │   └── conf/                      # cyber.pb.conf 等运行配置
 ├── third_party/
 │   ├── fastrtps/                  # Fast-RTPS 1.5.0 官方 prebuilt（库内集成）
 │   │   ├── x86_64/{include,lib}
 │   │   └── aarch64/{include,lib}  # 按需放入 aarch64 prebuilt
-│   │   └── CMakeLists.txt         # 该后端的库引入（include/lib/RPATH/宏）
-│   ├── fastdds2/                  # FastDDS 2.x（系统包）
-│   │   └── CMakeLists.txt
-│   ├── cyclonedds/                # CycloneDDS（系统包）
-│   │   ├── CMakeLists.txt
-│   │   └── underlay/              # IDL 源 + 旧版手工生成物（构建时自动生成）
 │   └── var/bvar/bvar.h            # bvar no-op shim（统计模块，后续可换真实 bvar）
 └── examples/                      # 验证示例
 ```
@@ -73,9 +71,11 @@ Fast-RTPS 1.5.0 使用 Apollo 官方预编译包（校验和与
 | `fastdds2` | 同上（`CYBERRT_FASTRTPS_MAJOR=2` 条件编译） | 系统包 | 需 `libfastrtps-dev` |
 | `cyclonedds` | `dds/backend/cyclonedds` | 系统包（`cyclonedds-dev`） | C API + waitset 轮询 |
 
-每套后端在 `third_party/<backend>/CMakeLists.txt` 里自管库引入（include 目录、
-链接库、RPATH、编译宏），对外暴露接口目标 `cyberrt_dds::backend`，根
-`CMakeLists.txt` 只负责按 `CYBERRT_DDS_BACKEND` 选择并 `add_subdirectory`。
+所有后端的查找/引入逻辑统一收在 `cmake/CyberRTDdsBackend.cmake`
+（include 目录、链接库、RPATH、编译宏、源码选择），对外暴露接口目标
+`cyberrt_dds::backend`；主 `CMakeLists.txt` 只 `include` 该脚本并调用
+`cyberrt_select_dds_backend()`。`third_party/` 只存三方库本体，不含任何
+编译查找逻辑。
 
 ### fastdds2（系统包）
 
@@ -106,14 +106,11 @@ cmake -S . -B build -DCYBERRT_DDS_BACKEND=cyclonedds
 
 underlay 消息类型支持（`underlay_message.{c,h}`）在**构建时**由系统 idlc
 自动生成到 `build/generated/cyclonedds/underlay/` 并自动编入 `libcyber.so`
-（`third_party/cyclonedds/CMakeLists.txt` 里的
+（`cmake/CyberRTDdsBackend.cmake` 里的
 `add_custom_command` + `CYBERRT_DDS_BACKEND_EXTRA_SOURCES` 钩子）。
 系统 idlc 版本必然与 ddsc 匹配，因此 0.8.x（`DDS_OP_TYPE_SEQ`）与 0.10.x
 （`DDS_OP_TYPE_BSQ` + XTypes type info）都不需要手工干预。
-
-`third_party/cyclonedds/underlay/` 下保留 IDL 源与旧版手工生成物
-（v08/v010 + 转发头）作为参考，旧的手工选择链路在 CMakeLists 中以注释形式
-保留（勿删），如需回退可直接恢复。
+仓库不再保存任何 idlc 生成物；唯一输入是 `cmake/underlay_message.idl`。
 
 交叉编译（如 x86_64 host → aarch64 target）：`idlc` 是 host 工具，
 `find_program(... NO_CMAKE_FIND_ROOT_PATH)` 强制只在宿主查找，生成的 C 源码
