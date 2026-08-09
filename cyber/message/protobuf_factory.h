@@ -30,6 +30,7 @@
 #include "cyber/proto/proto_desc.pb.h"
 
 #include "cyber/common/macros.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
@@ -54,7 +55,7 @@ class ErrorCollector : public google::protobuf::DescriptorPool::ErrorCollector {
                   ErrorLocation location, const std::string& message) override;
 };
 
-class ProtobufFactory {
+class CYBER_API ProtobufFactory {
  public:
   ~ProtobufFactory();
 

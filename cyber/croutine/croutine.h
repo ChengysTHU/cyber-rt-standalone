@@ -25,6 +25,7 @@
 #include <set>
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 #include "cyber/croutine/detail/routine_context.h"
 
@@ -37,7 +38,7 @@ using Duration = std::chrono::microseconds;
 
 enum class RoutineState { READY, FINISHED, SLEEP, IO_WAIT, DATA_WAIT };
 
-class CRoutine {
+class CYBER_API CRoutine {
  public:
   explicit CRoutine(const RoutineFunc &func);
   virtual ~CRoutine();

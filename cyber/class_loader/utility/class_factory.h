@@ -20,6 +20,8 @@
 #include <typeinfo>
 #include <vector>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 namespace class_loader {
@@ -28,7 +30,7 @@ class ClassLoader;
 
 namespace utility {
 
-class AbstractClassFactoryBase {
+class CYBER_API AbstractClassFactoryBase {
  public:
   AbstractClassFactoryBase(const std::string& class_name,
                            const std::string& base_class_name);

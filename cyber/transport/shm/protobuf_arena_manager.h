@@ -29,6 +29,7 @@
 #include "cyber/common/macros.h"
 #include "cyber/message/arena_manager_base.h"
 #include "cyber/message/arena_message_wrapper.h"
+#include "cyber/common/export.h"
 #include "cyber/transport/shm/arena_address_allocator.h"
 #include "cyber/transport/shm/segment.h"
 
@@ -58,7 +59,7 @@ union ArenaSegmentBlockDescriptor {
   uint8_t bytes_[128];
 };
 
-struct ArenaSegmentBlock {
+struct CYBER_API ArenaSegmentBlock {
   uint64_t size_;
   // std::atomic<uint64_t> writing_ref_count_;
   // std::atomic<uint64_t> reading_ref_count_;
@@ -75,7 +76,7 @@ struct ArenaSegmentBlockInfo {
   void* block_buffer_address_;
 };
 
-class ArenaSegment {
+class CYBER_API ArenaSegment {
  public:
   ArenaSegment();
   explicit ArenaSegment(uint64_t channel_id);
@@ -147,7 +148,7 @@ union ProtobufArenaManagerMeta {
   uint8_t bytes_[256];
 };
 
-class ProtobufArenaManager : public message::ArenaManagerBase {
+class CYBER_API ProtobufArenaManager : public message::ArenaManagerBase {
  public:
   using ArenaAllocCallback = std::function<void*(uint64_t)>;
 

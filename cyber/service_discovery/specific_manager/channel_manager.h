@@ -23,6 +23,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "cyber/common/export.h"
 #include "cyber/service_discovery/container/graph.h"
 #include "cyber/service_discovery/container/multi_value_warehouse.h"
 #include "cyber/service_discovery/container/single_value_warehouse.h"
@@ -39,7 +40,7 @@ class TopologyManager;
  * @class ChannelManager
  * @brief Topology Manager of Service related
  */
-class ChannelManager : public Manager {
+class CYBER_API ChannelManager : public Manager {
   friend class TopologyManager;
 
  public:

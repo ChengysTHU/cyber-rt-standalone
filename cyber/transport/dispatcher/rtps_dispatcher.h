@@ -28,6 +28,7 @@
 #include "cyber/message/message_traits.h"
 #include "cyber/time/time.h"
 #include "cyber/transport/dds/dds_types.h"
+#include "cyber/common/export.h"
 #include "cyber/transport/dispatcher/dispatcher.h"
 #include "cyber/transport/rtps/participant.h"
 #include "cyber/statistics/statistics.h"
@@ -65,7 +66,7 @@ struct Subscriber {
 class RtpsDispatcher;
 using RtpsDispatcherPtr = RtpsDispatcher*;
 
-class RtpsDispatcher : public Dispatcher {
+class CYBER_API RtpsDispatcher : public Dispatcher {
  public:
   virtual ~RtpsDispatcher();
 

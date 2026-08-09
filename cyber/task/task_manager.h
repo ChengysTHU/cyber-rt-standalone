@@ -26,12 +26,13 @@
 #include <vector>
 
 #include "cyber/base/bounded_queue.h"
+#include "cyber/common/export.h"
 #include "cyber/scheduler/scheduler_factory.h"
 
 namespace apollo {
 namespace cyber {
 
-class TaskManager {
+class CYBER_API TaskManager {
  public:
   virtual ~TaskManager();
 

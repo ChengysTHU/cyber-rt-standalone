@@ -29,6 +29,7 @@
 #include "cyber/common/macros.h"
 #include "cyber/message/message_traits.h"
 #include "cyber/message/raw_message.h"
+#include "cyber/common/export.h"
 #include "cyber/statistics/statistics.h"
 #include "cyber/time/time.h"
 #include "cyber/transport/dispatcher/dispatcher.h"
@@ -250,7 +251,7 @@ class ChannelChain {
   base::AtomicRWLock oppo_rw_lock_;
 };
 
-class IntraDispatcher : public Dispatcher {
+class CYBER_API IntraDispatcher : public Dispatcher {
  public:
   virtual ~IntraDispatcher();
 

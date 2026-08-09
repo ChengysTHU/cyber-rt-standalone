@@ -29,6 +29,7 @@
 #include "cyber/common/macros.h"
 #include "cyber/message/arena_message_wrapper.h"
 #include "cyber/message/message_traits.h"
+#include "cyber/common/export.h"
 #include "cyber/message/raw_message.h"
 #include "cyber/statistics/statistics.h"
 #include "cyber/time/time.h"
@@ -47,7 +48,7 @@ using apollo::cyber::base::AtomicRWLock;
 using apollo::cyber::base::ReadLockGuard;
 using apollo::cyber::base::WriteLockGuard;
 
-class ShmDispatcher : public Dispatcher {
+class CYBER_API ShmDispatcher : public Dispatcher {
  public:
   // key: channel_id
   using SegmentContainer = std::unordered_map<uint64_t, SegmentPtr>;

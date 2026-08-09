@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "cyber/common/export.h"
 #include "cyber/class_loader/class_loader_register_macro.h"
 
 namespace apollo {
@@ -32,7 +33,7 @@ namespace class_loader {
 /**
  *  for library load,createclass object
  */
-class ClassLoader {
+class CYBER_API ClassLoader {
  public:
   explicit ClassLoader(const std::string& library_path);
   virtual ~ClassLoader();

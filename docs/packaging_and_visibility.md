@@ -109,15 +109,32 @@ include 路径不变（`include/cyber/proto/`）。
 - 全局 `-fvisibility=hidden -fvisibility-inlines-hidden`；
 - 新增 `cyber/common/export.h`：`CYBER_API`（`__attribute__((visibility("default")))`，
   留 Windows 分支占位）；
-- 标注面（~40-60 处）：cyber.h 伞头拉入的 node/task/timer/message/component/init/
-  logger（log_sink 等）+ statistics + `message_traits` 等公开头里的非模板函数；
+- 标注方式（约 30 个类 + 60 个函数）：
+  - 公开类用类级 `CYBER_API`（一并导出 vtable/typeinfo）：Node、ComponentBase、
+    TimerComponent、Timer、LogSink、Statistics、ReaderBase/WriterBase、
+    ServiceBase/ClientBase、ClassLoader(Manager)、ProtobufFactory、GlobalData、
+    PluginManager、Time、TaskManager、BlockerManager、PerfEventCache、CRoutine、
+    Scheduler 及 transport/service_discovery 内部类；
+  - 公开头里的非模板自由函数逐一声明：CreateNode、Init/Clear/OnShutdown、
+    binary/state/file.h、log_sink.h、class_loader_utility.h 等；
 - 必须覆盖 RTTI 基类：Component、Reader/Writer、LogSink 等（class_loader 插件依赖）；
 - 生成 proto 类由 cyber_proto（默认可见）承担，core 内无需例外；
 - 后端内部实现（glog/spdlog/dds/uuid/tinyxml2）继续隐藏。
 
-收益：导出符号 8614 → 几百；加载更快；避免与 fastrtps/cyclonedds 等第三方符号冲突；
-强制接口收敛。风险：漏标 API 在消费者编译期暴露；typeinfo 漏标是运行期风险，
-基类优先覆盖并做针对性测试。
+实测：导出符号 6930 → ~1500（其中强符号 T/D/B/R 约 500，其余为 weak 的
+vtable/typeinfo 和模板弱实例化，不参与符号抢占）；加载更快；避免与
+fastrtps/cyclonedds 等第三方符号冲突；强制接口收敛。
+
+注意：CyberRT 公开头模板化程度高（Reader/Writer/Transmitter/Blocker 等模板体
+直接引用 transport/scheduler/service_discovery 内部机制），因此这些内部类的
+方法/静态数据必须随模板实例化导出，无法像纯 OOP 库那样收敛到纯 API 面。
+后续若想进一步收敛，需要把模板体改成 pimpl/委托，属架构级改造。
+
+额外修复：`scheduler_factory.cc` 自带同名 include guard 导致其从未真正包含
+`scheduler_factory.h`（CYBER_API 声明丢失）；已移除 guard。
+
+风险：漏标 API 在消费者编译期暴露；typeinfo 漏标是运行期风险，基类优先覆盖并做
+针对性测试（class_loader 插件路径已实测通过）。
 
 ## 6. 实施顺序
 
@@ -128,11 +145,11 @@ include 路径不变（`include/cyber/proto/`）。
 ## 7. 验证清单
 
 - 三 logger 后端（builtin/glog/spdlog）× 三 DDS 后端构建 + demo（单进程 + 跨进程
-  talker_proc/listener_proc）；
-- `nm -D`：core 符号收敛；cyber_proto 导出 proto 类；
+  talker_proc/listener_proc）——已全部通过（单进程 1000/1000，跨进程 79/100 与基线一致）；
+- `nm -D`：core 符号收敛（6930 → ~1500）；cyber_proto 导出 proto 类；
 - 消费者示例工程两个：`find_package(cyberrt)` 与 `pkg-config`（编译链接通过、
-  私有依赖未泄漏到其链接面）；
-- class_loader 插件路径；
+  私有依赖未泄漏到其链接面）——均已通过（含隐藏符号后重建）；
+- class_loader 插件路径——已实测通过（插件 .so 跨 dlopen 边界 dynamic_cast 正常）；
 - logger 对拍基线 `/tmp/logger_baseline/normalized.txt`。
 
 ## 8. 关键路径

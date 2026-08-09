@@ -19,15 +19,16 @@
 
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 #include "cyber/state.h"
 
 namespace apollo {
 namespace cyber {
 
-bool Init(const char* binary_name, const std::string& dag_info = "");
-void Clear();
-void OnShutdown(int sig);
+CYBER_API bool Init(const char* binary_name, const std::string& dag_info = "");
+CYBER_API void Clear();
+CYBER_API void OnShutdown(int sig);
 
 }  // namespace cyber
 }  // namespace apollo

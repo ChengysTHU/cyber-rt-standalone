@@ -21,6 +21,7 @@
 #include <ostream>
 #include <sstream>
 
+#include "cyber/common/export.h"
 #include "cyber/logger/log_sink.h"
 
 namespace apollo {
@@ -34,7 +35,7 @@ namespace logger {
 // Stage 2: the destructor timestamps the message and delivers it through the
 // CyberRT LogSink registry; the default file backend formats the line header
 // with the configurable template (default glog-identical).
-class LogMessage {
+class CYBER_API LogMessage {
  public:
   LogMessage(LogLevel level, const char* file, int line);
   ~LogMessage();
@@ -62,7 +63,7 @@ class LogMessageVoidify {
 // ADEBUG (equivalent to the old VLOG(4)) is emitted when the verbose level is
 // at least `level`.  Stage 1/2 read glog's FLAGS_v; stage 3 switches to a
 // CyberRT-owned flag.
-bool VLogEnabled(int level);
+CYBER_API bool VLogEnabled(int level);
 
 namespace internal {
 

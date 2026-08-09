@@ -28,6 +28,7 @@
 #include "cyber/common/log.h"
 #include "cyber/common/macros.h"
 #include "cyber/common/util.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
@@ -38,7 +39,7 @@ using ::apollo::cyber::proto::ClockMode;
 using ::apollo::cyber::proto::CyberConfig;
 using ::apollo::cyber::proto::RunMode;
 
-class GlobalData {
+class CYBER_API GlobalData {
  public:
   ~GlobalData();
 

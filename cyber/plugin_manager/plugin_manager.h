@@ -23,6 +23,7 @@
 
 #include <cxxabi.h>
 
+#include "cyber/common/export.h"
 #include "cyber/class_loader/class_loader_manager.h"
 #include "cyber/common/environment.h"
 #include "cyber/common/file.h"
@@ -34,7 +35,7 @@ namespace apollo {
 namespace cyber {
 namespace plugin_manager {
 
-class PluginManager {
+class CYBER_API PluginManager {
  public:
   ~PluginManager();
 

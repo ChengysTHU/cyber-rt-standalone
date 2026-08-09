@@ -20,6 +20,7 @@
 #include <limits>
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/time/duration.h"
 
 namespace apollo {
@@ -28,7 +29,7 @@ namespace cyber {
 /**
  * @brief Cyber has builtin time type Time.
  */
-class Time {
+class CYBER_API Time {
  public:
   static const Time MAX;
   static const Time MIN;

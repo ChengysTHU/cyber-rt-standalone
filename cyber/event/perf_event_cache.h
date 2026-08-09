@@ -26,6 +26,7 @@
 #include "cyber/proto/perf_conf.pb.h"
 
 #include "cyber/base/bounded_queue.h"
+#include "cyber/common/export.h"
 #include "cyber/common/macros.h"
 #include "cyber/event/perf_event.h"
 
@@ -33,7 +34,7 @@ namespace apollo {
 namespace cyber {
 namespace event {
 
-class PerfEventCache {
+class CYBER_API PerfEventCache {
  public:
   using EventBasePtr = std::shared_ptr<EventBase>;
 

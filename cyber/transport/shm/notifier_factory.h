@@ -20,12 +20,13 @@
 #include <memory>
 
 #include "cyber/transport/shm/notifier_base.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
 namespace transport {
 
-class NotifierFactory {
+class CYBER_API NotifierFactory {
  public:
   static NotifierPtr CreateNotifier();
 

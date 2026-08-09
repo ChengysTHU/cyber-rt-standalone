@@ -19,11 +19,13 @@
 
 #include <string>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 namespace binary {
-std::string GetName();
-void SetName(const std::string& name);
+CYBER_API std::string GetName();
+CYBER_API void SetName(const std::string& name);
 }  // namespace binary
 }  // namespace cyber
 }  // namespace apollo

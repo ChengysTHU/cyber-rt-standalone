@@ -25,6 +25,7 @@
 #include <unordered_map>
 
 #include "cyber/base/signal.h"
+#include "cyber/common/export.h"
 #include "cyber/common/macros.h"
 #include "cyber/service_discovery/communication/participant_listener.h"
 #include "cyber/service_discovery/specific_manager/channel_manager.h"
@@ -61,7 +62,7 @@ using ServiceManagerPtr = std::shared_ptr<ServiceManager>;
  * messages of those elements. Also, you can register you own `ChangeFunc` to
  * monitor topology change
  */
-class TopologyManager {
+class CYBER_API TopologyManager {
  public:
   using ChangeSignal = base::Signal<const ChangeMsg&>;
   using ChangeFunc = std::function<void(const ChangeMsg&)>;

@@ -27,6 +27,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "cyber/common/export.h"
 #include "cyber/base/macros.h"
 #include "cyber/common/log.h"
 #include "cyber/proto/role_attributes.pb.h"
@@ -53,7 +54,7 @@ struct SpanHandler {
 
 static const std::string TIMER_COMPONENT_CHAN_NAME = "_timer_component";    // NOLINT
 
-class Statistics {
+class CYBER_API Statistics {
  public:
   ~Statistics() {}
   bool RegisterChanVar(const proto::RoleAttributes& role_attr);

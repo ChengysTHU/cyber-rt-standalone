@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "cyber/common/export.h"
 #include "cyber/proto/role_attributes.pb.h"
 
 namespace apollo {
@@ -34,7 +35,7 @@ namespace cyber {
  * @warning One Writer can only write one channel.
  * But different writers can write through the same channel
  */
-class WriterBase {
+class CYBER_API WriterBase {
  public:
   /**
    * @brief Construct a new Writer Base object

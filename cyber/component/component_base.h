@@ -22,11 +22,11 @@
 #include <string>
 #include <vector>
 
-
 #include "cyber/proto/component_conf.pb.h"
 
 #include "cyber/class_loader/class_loader.h"
 #include "cyber/common/environment.h"
+#include "cyber/common/export.h"
 #include "cyber/common/file.h"
 #include "cyber/node/node.h"
 #include "cyber/scheduler/scheduler.h"
@@ -42,11 +42,12 @@ namespace detail {
 // Defined in component_base.cc.  Wraps the gflags flagfile handling so that
 // the public header does not need gflags: it stays a private dependency of
 // libcyber.  (gflags is still linked by init.cc and this translation unit.)
-void SetFlagFileOption(const std::string& flag_file_path);
+CYBER_API void SetFlagFileOption(const std::string& flag_file_path);
 
 }  // namespace detail
 
-class ComponentBase : public std::enable_shared_from_this<ComponentBase> {
+class CYBER_API ComponentBase
+    : public std::enable_shared_from_this<ComponentBase> {
  public:
   template <typename M>
   using Reader = cyber::Reader<M>;

@@ -24,6 +24,8 @@
 #include <string>
 #include <thread>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 namespace logger {
@@ -84,13 +86,13 @@ struct LoggerSettings {
 // Snapshot accessors: the registry keeps settings and the line format as
 // immutable snapshots (shared_ptr<const T> swapped atomically), so reads are
 // lock-free and remain safe even if a setter runs concurrently with logging.
-LoggerSettings GetLoggerSettings();
-void SetLoggerSettings(const LoggerSettings& settings);
+CYBER_API LoggerSettings GetLoggerSettings();
+CYBER_API void SetLoggerSettings(const LoggerSettings& settings);
 
 // Verbose level backing ADEBUG (was glog FLAGS_v): ADEBUG is emitted when the
 // verbose level is at least 4.  Default 0, matching the old suppressed state.
-void SetVerboseLevel(int level);
-int GetVerboseLevel();
+CYBER_API void SetVerboseLevel(int level);
+CYBER_API int GetVerboseLevel();
 
 // Full metadata of one log record.  `message` is the content including the
 // "[module]" prefix, without a trailing newline.  Sinks that only override
@@ -111,7 +113,7 @@ struct LogRecord {
 // default file backend is selected by SetFileLogEnabled.  Custom sinks are
 // invoked on the thread that produced the log message and receive the content
 // without a formatted header, so they are free to apply their own layout.
-class LogSink {
+class CYBER_API LogSink {
  public:
   virtual ~LogSink() = default;
   virtual void WriteRecord(const LogRecord& record) = 0;
@@ -119,35 +121,36 @@ class LogSink {
 };
 
 // Install/query the custom sink.  Returns the previously installed sink.
-std::shared_ptr<LogSink> SetLogSink(std::shared_ptr<LogSink> sink);
-std::shared_ptr<LogSink> GetLogSink();
+CYBER_API std::shared_ptr<LogSink> SetLogSink(std::shared_ptr<LogSink> sink);
+CYBER_API std::shared_ptr<LogSink> GetLogSink();
 
 // Toggle the default file backend (AsyncLogger + LogFileObject).  When
 // disabled no module log files are produced; a custom sink (if installed)
 // remains the only consumer.
-void SetFileLogEnabled(bool enabled);
-bool FileLogEnabled();
+CYBER_API void SetFileLogEnabled(bool enabled);
+CYBER_API bool FileLogEnabled();
 
 // Line header template used by the default file backend.  Tokens:
 //   %L %Y %m %d %H %M %S %f %t %F %n %%
 // (see docs/logger_redesign.md section 6.3).  Default:
 //   "%L%Y%m%d %H:%M:%S.%f %t %F:%n] "  (byte-identical to glog)
-void SetLogLineFormat(const std::string& format);
-std::string GetLogLineFormat();
+CYBER_API void SetLogLineFormat(const std::string& format);
+CYBER_API std::string GetLogLineFormat();
 
 // Compose one complete log line: formatted header + message + trailing '\n'.
-std::string FormatLogLine(LogLevel level, time_t timestamp, int32_t usec,
-                          uint32_t tid, const char* file, int line,
-                          const std::string& message,
-                          const std::string& format);
+CYBER_API std::string FormatLogLine(LogLevel level, time_t timestamp,
+                                    int32_t usec, uint32_t tid,
+                                    const char* file, int line,
+                                    const std::string& message,
+                                    const std::string& format);
 
 // Built-in sinks.
-class ConsoleLogSink : public LogSink {
+class CYBER_API ConsoleLogSink : public LogSink {
  public:
   void WriteRecord(const LogRecord& record) override;
 };
 
-class NullLogSink : public LogSink {
+class CYBER_API NullLogSink : public LogSink {
  public:
   void WriteRecord(const LogRecord& record) override;
 };

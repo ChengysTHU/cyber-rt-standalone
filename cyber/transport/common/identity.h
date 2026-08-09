@@ -21,13 +21,15 @@
 #include <cstring>
 #include <string>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 namespace transport {
 
 constexpr uint8_t ID_SIZE = 8;
 
-class Identity {
+class CYBER_API Identity {
  public:
   explicit Identity(bool need_generate = true);
   Identity(const Identity& another);

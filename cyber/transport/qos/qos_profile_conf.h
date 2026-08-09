@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "cyber/proto/qos_profile.pb.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
@@ -30,7 +31,7 @@ using cyber::proto::QosHistoryPolicy;
 using cyber::proto::QosProfile;
 using cyber::proto::QosReliabilityPolicy;
 
-class QosProfileConf {
+class CYBER_API QosProfileConf {
  public:
   QosProfileConf();
   virtual ~QosProfileConf();

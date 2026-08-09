@@ -18,6 +18,7 @@
 #define CYBER_SCHEDULER_SCHEDULER_FACTORY_H_
 
 #include "cyber/common/environment.h"
+#include "cyber/common/export.h"
 #include "cyber/common/file.h"
 #include "cyber/common/global_data.h"
 #include "cyber/common/util.h"
@@ -29,8 +30,8 @@ namespace apollo {
 namespace cyber {
 namespace scheduler {
 
-Scheduler* Instance();
-void CleanUp();
+CYBER_API Scheduler* Instance();
+CYBER_API void CleanUp();
 
 }  // namespace scheduler
 }  // namespace cyber

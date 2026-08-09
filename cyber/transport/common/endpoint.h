@@ -22,6 +22,7 @@
 
 #include "cyber/proto/role_attributes.pb.h"
 
+#include "cyber/common/export.h"
 #include "cyber/transport/common/identity.h"
 
 namespace apollo {
@@ -33,7 +34,7 @@ using EndpointPtr = std::shared_ptr<Endpoint>;
 
 using proto::RoleAttributes;
 
-class Endpoint {
+class CYBER_API Endpoint {
  public:
   explicit Endpoint(const RoleAttributes& attr);
   virtual ~Endpoint();

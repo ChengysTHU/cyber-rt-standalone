@@ -22,6 +22,8 @@
 #include <memory>
 #include <string>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 namespace transport {
@@ -29,7 +31,7 @@ namespace transport {
 class ReadableInfo;
 using ReadableInfoPtr = std::shared_ptr<ReadableInfo>;
 
-class ReadableInfo {
+class CYBER_API ReadableInfo {
  public:
   ReadableInfo();
   ReadableInfo(uint64_t host_id, int32_t block_index,

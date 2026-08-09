@@ -14,9 +14,6 @@
  * limitations under the License.
  *****************************************************************************/
 
-#ifndef CYBER_SCHEDULER_SCHEDULER_FACTORY_H_
-#define CYBER_SCHEDULER_SCHEDULER_FACTORY_H_
-
 #include "cyber/scheduler/scheduler_factory.h"
 
 #include <atomic>
@@ -87,5 +84,3 @@ void CleanUp() {
 }  // namespace scheduler
 }  // namespace cyber
 }  // namespace apollo
-
-#endif  // CYBER_SCHEDULER_SCHEDULER_FACTORY_H_

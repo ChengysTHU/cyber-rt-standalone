@@ -43,7 +43,7 @@ using apollo::cyber::event::TransPerf;
  * and host_name, process_id and node that we are located,
  * and qos that describes our transportation quality.
  */
-class ReaderBase {
+class CYBER_API ReaderBase {
  public:
   explicit ReaderBase(const proto::RoleAttributes& role_attr)
       : role_attr_(role_attr), init_(false) {}

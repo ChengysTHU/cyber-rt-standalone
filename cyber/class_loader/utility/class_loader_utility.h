@@ -30,6 +30,7 @@
 
 #include "cyber/class_loader/shared_library/shared_library.h"
 #include "cyber/class_loader/utility/class_factory.h"
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 
 /**
@@ -51,20 +52,23 @@ using LibPathSharedLibVector =
     std::vector<std::pair<std::string, SharedLibraryPtr>>;
 using ClassFactoryVector = std::vector<AbstractClassFactoryBase*>;
 
-BaseToClassFactoryMapMap& GetClassFactoryMapMap();
-std::recursive_mutex& GetClassFactoryMapMapMutex();
-LibPathSharedLibVector& GetLibPathSharedLibVector();
-std::recursive_mutex& GetLibPathSharedLibMutex();
-ClassClassFactoryMap& GetClassFactoryMapByBaseClass(
+CYBER_API BaseToClassFactoryMapMap& GetClassFactoryMapMap();
+CYBER_API std::recursive_mutex& GetClassFactoryMapMapMutex();
+CYBER_API LibPathSharedLibVector& GetLibPathSharedLibVector();
+CYBER_API std::recursive_mutex& GetLibPathSharedLibMutex();
+CYBER_API ClassClassFactoryMap& GetClassFactoryMapByBaseClass(
     const std::string& typeid_base_class_name);
-std::string GetCurLoadingLibraryName();
-void SetCurLoadingLibraryName(const std::string& library_name);
-ClassLoader* GetCurActiveClassLoader();
-void SetCurActiveClassLoader(ClassLoader* loader);
-bool IsLibraryLoaded(const std::string& library_path, ClassLoader* loader);
-bool IsLibraryLoadedByAnybody(const std::string& library_path);
-bool LoadLibrary(const std::string& library_path, ClassLoader* loader);
-void UnloadLibrary(const std::string& library_path, ClassLoader* loader);
+CYBER_API std::string GetCurLoadingLibraryName();
+CYBER_API void SetCurLoadingLibraryName(const std::string& library_name);
+CYBER_API ClassLoader* GetCurActiveClassLoader();
+CYBER_API void SetCurActiveClassLoader(ClassLoader* loader);
+CYBER_API bool IsLibraryLoaded(const std::string& library_path,
+                               ClassLoader* loader);
+CYBER_API bool IsLibraryLoadedByAnybody(const std::string& library_path);
+CYBER_API bool LoadLibrary(const std::string& library_path,
+                           ClassLoader* loader);
+CYBER_API void UnloadLibrary(const std::string& library_path,
+                             ClassLoader* loader);
 template <typename Derived, typename Base>
 void RegisterClass(const std::string& class_name,
                    const std::string& base_class_name);

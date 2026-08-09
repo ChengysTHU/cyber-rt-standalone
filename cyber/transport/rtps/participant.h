@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "cyber/proto/role_attributes.pb.h"
+#include "cyber/common/export.h"
 #include "cyber/transport/dds/dds_types.h"
 
 namespace apollo {
@@ -33,7 +34,7 @@ namespace transport {
 class Participant;
 using ParticipantPtr = std::shared_ptr<Participant>;
 
-class Participant {
+class CYBER_API Participant {
  public:
   Participant(const std::string& name, int send_port,
               dds::DdsParticipantListener* listener = nullptr);

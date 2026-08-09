@@ -20,6 +20,7 @@
 #include <memory>
 
 #include "cyber/component/component_base.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
@@ -32,7 +33,7 @@ class Timer;
  * Component, and implement Init() & Proc(), They are called by the CyberRT
  * frame.
  */
-class TimerComponent : public ComponentBase {
+class CYBER_API TimerComponent : public ComponentBase {
  public:
   TimerComponent();
   ~TimerComponent() override;

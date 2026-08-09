@@ -20,6 +20,7 @@
 #include <chrono>
 #include <string>
 
+#include "cyber/common/export.h"
 #include "cyber/common/macros.h"
 
 namespace apollo {
@@ -30,7 +31,7 @@ namespace cyber {
  * @brief Base class of Client
  *
  */
-class ClientBase {
+class CYBER_API ClientBase {
  public:
   /**
    * @brief Construct a new Client Base object

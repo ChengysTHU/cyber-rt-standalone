@@ -21,6 +21,7 @@
 #include <string>
 #include <utility>
 
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 #include "cyber/component/component.h"
 #include "cyber/init.h"
@@ -33,8 +34,8 @@
 namespace apollo {
 namespace cyber {
 
-std::unique_ptr<Node> CreateNode(const std::string& node_name,
-                                 const std::string& name_space = "");
+CYBER_API std::unique_ptr<Node> CreateNode(const std::string& node_name,
+                                           const std::string& name_space = "");
 
 }  // namespace cyber
 }  // namespace apollo

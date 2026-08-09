@@ -36,6 +36,7 @@
 #include "cyber/common/macros.h"
 #include "cyber/common/types.h"
 #include "cyber/croutine/croutine.h"
+#include "cyber/common/export.h"
 #include "cyber/croutine/routine_factory.h"
 #include "cyber/scheduler/common/mutex_wrapper.h"
 #include "cyber/scheduler/common/pin_thread.h"
@@ -55,7 +56,7 @@ using apollo::cyber::proto::InnerThread;
 class Processor;
 class ProcessorContext;
 
-class Scheduler {
+class CYBER_API Scheduler {
  public:
   virtual ~Scheduler() {}
   static Scheduler* Instance();

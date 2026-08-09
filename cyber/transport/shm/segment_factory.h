@@ -18,12 +18,13 @@
 #define CYBER_TRANSPORT_SHM_SEGMENT_FACTORY_H_
 
 #include "cyber/transport/shm/segment.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
 namespace transport {
 
-class SegmentFactory {
+class CYBER_API SegmentFactory {
  public:
   static SegmentPtr CreateSegment(uint64_t channel_id);
 };

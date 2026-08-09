@@ -26,6 +26,7 @@
 #include <cstring>
 #include <thread>
 
+#include "cyber/common/export.h"
 #include "cyber/common/log.h"
 
 namespace apollo {
@@ -38,7 +39,7 @@ enum State : std::uint8_t {
   STATE_SHUTDOWN,
 };
 
-State GetState();
+CYBER_API State GetState();
 void SetState(const State& state);
 
 inline bool OK() { return GetState() == STATE_INITIALIZED; }

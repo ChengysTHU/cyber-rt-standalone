@@ -23,13 +23,14 @@
 #include <string>
 #include <vector>
 
+#include "cyber/common/export.h"
 #include "cyber/class_loader/class_loader.h"
 
 namespace apollo {
 namespace cyber {
 namespace class_loader {
 
-class ClassLoaderManager {
+class CYBER_API ClassLoaderManager {
  public:
   ClassLoaderManager();
   virtual ~ClassLoaderManager();

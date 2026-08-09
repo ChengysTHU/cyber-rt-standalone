@@ -24,6 +24,7 @@
 #include "cyber/proto/transport_conf.pb.h"
 
 #include "cyber/common/macros.h"
+#include "cyber/common/export.h"
 #include "cyber/transport/dispatcher/intra_dispatcher.h"
 #include "cyber/transport/dispatcher/rtps_dispatcher.h"
 #include "cyber/transport/dispatcher/shm_dispatcher.h"
@@ -47,7 +48,7 @@ namespace transport {
 
 using apollo::cyber::proto::OptionalMode;
 
-class Transport {
+class CYBER_API Transport {
  public:
   virtual ~Transport();
 

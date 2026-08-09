@@ -25,6 +25,7 @@
 #include "cyber/transport/shm/block.h"
 #include "cyber/transport/shm/shm_conf.h"
 #include "cyber/transport/shm/state.h"
+#include "cyber/common/export.h"
 
 namespace apollo {
 namespace cyber {
@@ -40,7 +41,7 @@ struct WritableBlock {
 };
 using ReadableBlock = WritableBlock;
 
-class Segment {
+class CYBER_API Segment {
  public:
   explicit Segment(uint64_t channel_id);
   virtual ~Segment() {}

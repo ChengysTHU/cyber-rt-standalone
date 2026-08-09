@@ -20,6 +20,7 @@
 #include <atomic>
 #include <memory>
 
+#include "cyber/common/export.h"
 #include "cyber/timer/timing_wheel.h"
 
 namespace apollo {
@@ -68,7 +69,7 @@ struct TimerOption {
  * @brief Used to perform oneshot or periodic timing tasks
  *
  */
-class Timer {
+class CYBER_API Timer {
  public:
   Timer();
 

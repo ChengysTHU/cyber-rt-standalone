@@ -19,6 +19,8 @@
 
 #include <string>
 
+#include "cyber/common/export.h"
+
 namespace apollo {
 namespace cyber {
 
@@ -27,7 +29,7 @@ namespace cyber {
  * @brief Base class for Service
  *
  */
-class ServiceBase {
+class CYBER_API ServiceBase {
  public:
   /**
    * @brief Construct a new Service Base object
